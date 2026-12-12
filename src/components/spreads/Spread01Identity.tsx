@@ -158,13 +158,18 @@ export function Spread01Right({ data, isActive = true }: { data: ResumeData; isA
           const rot = STAMP_ROTATIONS[idx % STAMP_ROTATIONS.length];
           const isSel = selected === idx;
           return (
-            <div key={`${stamp.year}-${idx}`} className={isActive ? "reveal-stamp" : undefined} style={{ "--d": `${idx * 32}ms` } as RevealStyle}>
+            <div
+              key={`${stamp.year}-${idx}`}
+              onMouseEnter={() => setHovered(idx)}
+              className={isActive ? "reveal-stamp" : undefined}
+              style={{ "--d": `${idx * 32}ms` } as RevealStyle}
+            >
               <button
-                type="button" onMouseEnter={() => setHovered(idx)} onFocus={() => setHovered(idx)}
+                type="button" onFocus={() => setHovered(idx)}
                 onClick={(e) => { e.stopPropagation(); playMicroTick(); setPinned((p) => (p === idx ? null : idx)); }}
                 aria-pressed={pinned === idx} aria-label={`${stamp.year} ${stamp.company}: ${stamp.label}`}
                 style={{ transform: `rotate(${isSel ? 0 : rot}deg) scale(${isSel ? 1.07 : 1})`, color: tone.ink, backgroundColor: isSel ? tone.activeBg : tone.wash, borderColor: isSel ? tone.ink : tone.border }}
-                className="group relative mx-auto flex aspect-square w-full max-w-[78px] cursor-pointer flex-col items-center justify-center rounded-full border border-dashed p-1 text-center transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4C5BE5]"
+                className="group relative mx-auto flex aspect-square w-full max-w-[78px] cursor-pointer flex-col items-center justify-center rounded-full border border-dashed p-1 text-center transition-[transform,background-color,border-color] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4C5BE5]"
               >
                 <span aria-hidden="true" className="pointer-events-none absolute inset-[3.5px] rounded-full border" style={{ borderColor: isSel ? tone.ink : tone.border, opacity: isSel ? 0.55 : 0.35 }} />
                 <span className="font-display relative leading-none font-bold tracking-[0.03em]" style={{ fontSize: "clamp(12px, 1.25vw, 17px)" }}>{stamp.year}</span>
@@ -175,7 +180,7 @@ export function Spread01Right({ data, isActive = true }: { data: ResumeData; isA
         })}
       </div>
 
-      <div className="min-h-[54px] max-w-[68%] border-t border-[#171717]/12 pt-2.5">
+      <div className="h-[68px] shrink-0 max-w-[68%] overflow-hidden border-t border-[#171717]/12 pt-2.5">
         {activeStamp ? (
           <div className="space-y-0.5">
             <div className="font-mono-mrz flex items-center gap-1.5 text-[clamp(8.5px,0.72vw,10.5px)] font-semibold tracking-[0.06em]">

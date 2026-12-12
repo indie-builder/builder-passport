@@ -39,32 +39,39 @@ export function Spread04Left({
       <div className="relative z-10 my-[2%] flex flex-1 items-center justify-center">
         <svg viewBox="0 0 384 166" className="h-auto w-full overflow-visible" role="img" aria-label="四层全链路平台架构示意图">
           <defs><filter id="plateShadow" x="-12%" y="-12%" width="124%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="3" floodColor="#6E5A14" floodOpacity="0.22" /></filter></defs>
-          {[...layers].reverse().map((layer, revIdx) => {
-            const idx = layers.length - 1 - revIdx, y = 36 + idx * 29, isHov = hovered === idx;
-            const lift = hovered === null ? 0 : isHov ? -9 : idx < hovered ? -5 : 9;
-            const fills = LAYER_FILLS[idx % LAYER_FILLS.length];
-            return (
-              <g key={layer.label} className={isActive ? "reveal-rise" : undefined} style={{ "--d": `${revIdx * 75}ms` } as RevealStyle}>
-                <g
-                  className="cursor-pointer transition-all duration-250 ease-out"
-                  style={{ transform: `translate3d(0, ${lift}px, 0)`, opacity: hovered === null || isHov ? 1 : 0.78 }}
-                  onMouseEnter={() => update(idx)} onMouseLeave={() => update(pinnedLayer)}
-                  onClick={(e) => { e.stopPropagation(); playMicroTick(); const n = pinnedLayer === idx ? null : idx; setPinnedLayer(n); update(n); }}
-                >
-                  <g filter={idx === layers.length - 1 ? "url(#plateShadow)" : undefined}>
-                    <polygon points={`10,${y + 22} 106,${y + 22} 106,${y + 28} 10,${y + 28}`} fill={fills.left} stroke="#3B3629" strokeWidth="0.75" strokeLinejoin="round" />
-                    <polygon points={`106,${y + 22} 162,${y} 162,${y + 6} 106,${y + 28}`} fill={fills.right} stroke="#3B3629" strokeWidth="0.75" strokeLinejoin="round" />
-                    <polygon points={`10,${y + 22} 66,${y} 162,${y} 106,${y + 22}`} fill={isHov ? "#FFFFFF" : fills.top} stroke="#2E2A20" strokeWidth="0.85" strokeLinejoin="round" />
+          <g onMouseLeave={() => update(pinnedLayer)}>
+            {[...layers].reverse().map((layer, revIdx) => {
+              const idx = layers.length - 1 - revIdx, y = 36 + idx * 29, isHov = hovered === idx;
+              const lift = hovered === null ? 0 : isHov ? -9 : idx < hovered ? -5 : 9;
+              const fills = LAYER_FILLS[idx % LAYER_FILLS.length];
+              return (
+                <g key={layer.label} className={isActive ? "reveal-rise" : undefined} style={{ "--d": `${revIdx * 75}ms` } as RevealStyle}>
+                  <g
+                    className="pointer-events-none transition-all duration-250 ease-out"
+                    style={{ transform: `translate3d(0, ${lift}px, 0)`, opacity: hovered === null || isHov ? 1 : 0.78 }}
+                  >
+                    <g filter={idx === layers.length - 1 ? "url(#plateShadow)" : undefined}>
+                      <polygon points={`10,${y + 22} 106,${y + 22} 106,${y + 28} 10,${y + 28}`} fill={fills.left} stroke="#3B3629" strokeWidth="0.75" strokeLinejoin="round" />
+                      <polygon points={`106,${y + 22} 162,${y} 162,${y + 6} 106,${y + 28}`} fill={fills.right} stroke="#3B3629" strokeWidth="0.75" strokeLinejoin="round" />
+                      <polygon points={`10,${y + 22} 66,${y} 162,${y} 106,${y + 22}`} fill={isHov ? "#FFFFFF" : fills.top} stroke="#2E2A20" strokeWidth="0.85" strokeLinejoin="round" />
+                    </g>
+                    <text x="60" y={y + 14} fill="#4B4639" fontSize="7.5" fontFamily="'JetBrains Mono', monospace" fontWeight="600" opacity="0.72">0{idx + 1}</text>
+                    <line x1="164" y1={y + 4} x2="178" y2={y + 4} stroke="#1E1C17" strokeWidth={isHov ? "1.2" : "0.7"} strokeOpacity={isHov ? "0.9" : "0.45"} />
+                    <circle cx="178" cy={y + 4} r={isHov ? "2.1" : "1.5"} fill="#1B1A16" opacity={isHov ? "1" : "0.6"} />
+                    <text x="185" y={y + 3} fill="#1B1A16" fontSize="9.2" fontWeight="700" fontFamily="'JetBrains Mono', 'Noto Sans SC', monospace" letterSpacing="0.03em">{layer.label}</text>
+                    <text x="185" y={y + 14.5} fill="#3B3524" fontSize="7.5" fontFamily="'Noto Sans SC', sans-serif" opacity="0.86">{layer.sub}</text>
                   </g>
-                  <text x="60" y={y + 14} fill="#4B4639" fontSize="7.5" fontFamily="'JetBrains Mono', monospace" fontWeight="600" opacity="0.72">0{idx + 1}</text>
-                  <line x1="164" y1={y + 4} x2="178" y2={y + 4} stroke="#1E1C17" strokeWidth={isHov ? "1.2" : "0.7"} strokeOpacity={isHov ? "0.9" : "0.45"} />
-                  <circle cx="178" cy={y + 4} r={isHov ? "2.1" : "1.5"} fill="#1B1A16" opacity={isHov ? "1" : "0.6"} />
-                  <text x="185" y={y + 3} fill="#1B1A16" fontSize="9.2" fontWeight="700" fontFamily="'JetBrains Mono', 'Noto Sans SC', monospace" letterSpacing="0.03em">{layer.label}</text>
-                  <text x="185" y={y + 14.5} fill="#3B3524" fontSize="7.5" fontFamily="'Noto Sans SC', sans-serif" opacity="0.86">{layer.sub}</text>
+                  <rect
+                    x="4" y={y - 2} width="376" height="29" fill="transparent" className="cursor-pointer"
+                    role="button" tabIndex={0} aria-label={`${layer.label}: ${layer.sub}`} aria-pressed={pinnedLayer === idx}
+                    onMouseEnter={() => update(idx)} onFocus={() => update(idx)} onBlur={() => update(pinnedLayer)}
+                    onClick={(e) => { e.stopPropagation(); playMicroTick(); const n = pinnedLayer === idx ? null : idx; setPinnedLayer(n); update(n); }}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); playMicroTick(); const n = pinnedLayer === idx ? null : idx; setPinnedLayer(n); update(n); } }}
+                  />
                 </g>
-              </g>
-            );
-          })}
+              );
+            })}
+          </g>
         </svg>
       </div>
 

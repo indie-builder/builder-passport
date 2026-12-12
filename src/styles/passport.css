@@ -166,7 +166,7 @@
 }
 .shutter-flash { background: rgba(255, 255, 255, 0.94); animation: shutterFlash 260ms ease-out both; }
 .bib-sway { transform-origin: 50% 6%; }
-.bib-sway:hover { animation: bibSway 560ms ease-in-out both; }
+.group\/bib:hover .bib-sway { animation: bibSway 560ms ease-in-out both; }
 
 .canopy-layer { position: absolute; inset: -5%; width: 110%; height: 110%; object-fit: cover; will-change: transform; transform: translate3d(0, 0, 0); }
 .canopy-drift-shadow { animation: canopyDriftShadow 19s ease-in-out infinite; }
@@ -187,7 +187,7 @@
   .book-3d, .book-leaf, .visa-stamp { transition-duration: 120ms !important; }
   .receipt-line-animate, .stamp-pop { animation-duration: 1ms !important; }
   .canopy-drift-shadow, .canopy-drift-sun { animation: none !important; }
-  .reveal-stamp, .reveal-rise, .reveal-bar, .reveal-track, .reveal-glint::after, .book-land-in, .bib-sway:hover {
+  .reveal-stamp, .reveal-rise, .reveal-bar, .reveal-track, .reveal-glint::after, .book-land-in, .group\/bib:hover .bib-sway {
     animation: none !important; opacity: 1 !important; transform: none !important; clip-path: none !important;
   }
   .mrz-scan-beam, .shutter-flash, .reveal-glint::after { animation: none !important; display: none !important; }

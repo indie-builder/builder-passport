@@ -27,7 +27,7 @@ export function FrontCover({
     const x = ((e.clientX - r.left) / r.width) * 100, y = ((e.clientY - r.top) / r.height) * 100;
     el.style.setProperty("--foil-x", `${x.toFixed(1)}%`);
     el.style.setProperty("--foil-y", `${y.toFixed(1)}%`);
-    setLift(x >= 64);
+    setLift(x >= 64 && x <= 96);
   };
 
   const onLeave = () => {

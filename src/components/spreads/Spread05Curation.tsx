@@ -65,17 +65,19 @@ export function Spread05Left({
             })}
           </g>
 
-          {Array.from({ length: DIAL_SEGMENTS }, (_, seg) => {
-            const si = owners[seg] ?? 0, pri = si === 0, sec = si === 1, foc = activeIdx === si, dim = activeIdx !== null && !foc;
-            const step = 360 / DIAL_SEGMENTS, start = 128 + seg * step + 1.4, end = 128 + (seg + 1) * step - 1.4;
-            const ro = foc ? 79 : pri ? 76 : sec ? 68 : 58;
-            const fill = pri ? "#F1D262" : foc ? "#FFFFFF" : sec ? "rgba(218,224,255,0.48)" : "rgba(218,224,255,0.24)";
-            return (
-              <g key={seg} className={isActive ? "reveal-stamp" : undefined} style={{ transformOrigin: "130px 102px", "--d": `${seg * 18}ms` } as RevealStyle}>
-                <path d={wedgePath(130, 102, 46, ro, start, end)} fill={fill} opacity={dim ? 0.35 : 1} className="cursor-pointer transition-all duration-200" onMouseEnter={() => hover(si)} onMouseLeave={() => hover(null)} onClick={(e) => { e.stopPropagation(); toggle(si); }} />
-              </g>
-            );
-          })}
+          <g onMouseLeave={() => hover(null)}>
+            {Array.from({ length: DIAL_SEGMENTS }, (_, seg) => {
+              const si = owners[seg] ?? 0, pri = si === 0, sec = si === 1, foc = activeIdx === si, dim = activeIdx !== null && !foc;
+              const step = 360 / DIAL_SEGMENTS, start = 128 + seg * step + 1.4, end = 128 + (seg + 1) * step - 1.4;
+              const ro = foc ? 79 : pri ? 76 : sec ? 68 : 58;
+              const fill = pri ? "#F1D262" : foc ? "#FFFFFF" : sec ? "rgba(218,224,255,0.48)" : "rgba(218,224,255,0.24)";
+              return (
+                <g key={seg} className={isActive ? "reveal-stamp" : undefined} style={{ transformOrigin: "130px 102px", "--d": `${seg * 18}ms` } as RevealStyle}>
+                  <path d={wedgePath(130, 102, 46, ro, start, end)} fill={fill} opacity={dim ? 0.35 : 1} className="cursor-pointer transition-all duration-200" onMouseEnter={() => hover(si)} onClick={(e) => { e.stopPropagation(); toggle(si); }} />
+                </g>
+              );
+            })}
+          </g>
 
           <circle cx="130" cy="102" r="41" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="0.75" strokeDasharray="2 3" />
           <text x="130" y="91" textAnchor="middle" fill="rgba(255,255,255,0.88)" fontSize="8.2" fontFamily="'JetBrains Mono', 'Noto Sans SC', monospace" letterSpacing="0.12em">
@@ -157,8 +159,8 @@ export function Spread05Right({
 
       <div className="relative z-10 pt-[2%]">
         <div className="mb-2.5 flex items-center justify-between gap-2">
-          <span className="font-mono-mrz tracking-[0.12em] text-[#4E4C44] uppercase" style={{ fontSize: "clamp(0.5rem, 1.85cqi, 0.64rem)" }}>TOP ENGINEERING DOMAINS</span>
-          <span className="font-mono-mrz font-medium text-[#4C5BE5] transition-opacity duration-150" style={{ fontSize: "clamp(0.5rem, 1.85cqi, 0.64rem)", opacity: activeBar ? 1 : 0.72 }}>
+          <span className="font-mono-mrz shrink-0 tracking-[0.12em] whitespace-nowrap text-[#4E4C44] uppercase" style={{ fontSize: "clamp(0.5rem, 1.85cqi, 0.64rem)" }}>TOP ENGINEERING DOMAINS</span>
+          <span className="font-mono-mrz min-w-0 truncate text-right font-medium whitespace-nowrap text-[#4C5BE5] transition-opacity duration-150" style={{ fontSize: "clamp(0.5rem, 1.85cqi, 0.64rem)", opacity: activeBar ? 1 : 0.72 }}>
             {activeBar ? `${activeBar.label} · ${activeBar.count.toLocaleString()}` : "悬停查看条目数"}
           </span>
         </div>
@@ -172,10 +174,12 @@ export function Spread05Right({
                 key={bar.label} type="button" aria-label={`${bar.label}: ${bar.count} 条`}
                 onMouseEnter={() => hover(idx)} onMouseLeave={() => hover(null)} onFocus={() => hover(idx)} onBlur={() => hover(null)}
                 onClick={(e) => { e.stopPropagation(); toggle(idx); }}
-                className="group relative flex h-[clamp(58px,19cqi,108px)] w-full cursor-pointer flex-col justify-end focus-visible:outline-none"
+                className="group relative flex h-[clamp(64px,20cqi,114px)] w-full cursor-pointer flex-col focus-visible:outline-none"
               >
-                <span className="font-mono-mrz pointer-events-none mb-1 block text-center font-semibold text-[#4C5BE5] transition-opacity duration-150" style={{ fontSize: "clamp(0.46rem, 1.6cqi, 0.58rem)", opacity: isHov ? 1 : 0 }}>{bar.count}</span>
-                <span className={`block w-full transition-colors duration-200 ${isActive ? "reveal-bar" : ""}`} style={{ height: `${Math.max(16, Math.round(ratio * 100))}%`, backgroundColor: bg, "--d": `${120 + idx * 45}ms` } as RevealStyle} />
+                <span className="font-mono-mrz pointer-events-none mb-1 block shrink-0 text-center leading-none font-semibold text-[#4C5BE5] transition-opacity duration-150" style={{ fontSize: "clamp(0.46rem, 1.6cqi, 0.58rem)", opacity: isHov ? 1 : 0 }}>{bar.count}</span>
+                <span className="flex min-h-0 w-full flex-1 items-end">
+                  <span className={`block w-full transition-colors duration-200 ${isActive ? "reveal-bar" : ""}`} style={{ height: `${Math.max(16, Math.round(ratio * 100))}%`, backgroundColor: bg, "--d": `${120 + idx * 45}ms` } as RevealStyle} />
+                </span>
               </button>
             );
           })}
