@@ -1,0 +1,861 @@
+@import "tailwindcss";
+
+:root {
+  /* Cutting mat surface */
+  --mat-green: #4b8158;
+  --mat-green-light: #548b61;
+  --mat-green-dark: #386545;
+
+  /* Indigo pebbled leather */
+  --leather-indigo: #394a8f;
+  --leather-indigo-mid: #31407e;
+  --leather-indigo-dark: #253164;
+  --leather-texture: none;
+
+  /* Archival uncoated cream paper */
+  --paper-cream: #f1efe7;
+  --paper-cream-deep: #e8e4d8;
+  --paper-ink: #18181b;
+  --paper-muted: #5a5955;
+  --paper-texture: none;
+
+  /* Signature spread accents */
+  --spread-coral: #ea7773;
+  --spread-mustard: #f1d262;
+  --spread-cobalt: #4c5be5;
+  --sand-card: #efe3ce;
+  --mint-bib: #93dfc3;
+  --brick-red: #c43b31;
+
+  /* Visa stamp pastels */
+  --visa-mint: #d7e5dc;
+  --visa-rose: #e9d1d1;
+  --visa-lavender: #dcd8e8;
+  --visa-yellow: #efe6c6;
+
+  /* Typography voices (self-hosted Latin + native CJK system stacks, zero external requests) */
+  --font-display: "Oswald", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-editorial: "Newsreader", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-marker: "Caveat", "PingFang SC", "Hiragino Sans GB", cursive;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* 3D book motion */
+  --book-perspective: 2400px;
+  --book-turn-duration: 760ms;
+  --book-turn-ease: cubic-bezier(0.32, 0.72, 0.22, 1);
+  --book-corner-radius: 18px;
+}
+
+/* Zero-network local aliases so any component referencing Noto CJK resolves to crisp native system CJK fonts */
+@font-face {
+  font-family: "Noto Serif SC";
+  src: local("Songti SC"), local("STSong"), local("Noto Serif CJK SC"), local("Source Han Serif SC");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans SC";
+  src: local("PingFang SC"), local("Hiragino Sans GB"), local("Microsoft YaHei");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background-color: var(--mat-green);
+    color: var(--paper-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(76, 91, 229, 0.2);
+    color: inherit;
+  }
+}
+
+/* ===========================
+   Typography Helpers
+   =========================== */
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
+.font-mono-mrz {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-marker {
+  font-family: var(--font-marker);
+}
+
+.font-sans-cn {
+  font-family: var(--font-sans);
+}
+
+/* ===========================
+   3D Passport Book Primitives
+   =========================== */
+
+.book-stage {
+  perspective: var(--book-perspective);
+  perspective-origin: 50% 50%;
+  transform-style: preserve-3d;
+}
+
+.book-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform var(--book-turn-duration) var(--book-turn-ease);
+  will-change: transform;
+}
+
+.book-leaf {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 50%;
+  height: 100%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform var(--book-turn-duration) var(--book-turn-ease);
+  will-change: transform;
+}
+
+.book-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+.book-face-front {
+  transform: rotateY(0deg) translateZ(0.4px);
+}
+
+.book-face-back {
+  transform: rotateY(180deg) translateZ(0.4px);
+}
+
+.book-drop-shadow {
+  box-shadow:
+    0 28px 54px -18px rgba(13, 30, 18, 0.52),
+    0 12px 24px -10px rgba(13, 30, 18, 0.34),
+    0 2px 6px rgba(13, 30, 18, 0.24);
+}
+
+/* ===========================
+   Leather Pebble Cover & Rim
+   =========================== */
+
+.leather-cover {
+  background-color: var(--leather-indigo);
+  background-image:
+    linear-gradient(
+      140deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.02) 42%,
+      rgba(15, 21, 52, 0.28) 100%
+    ),
+    var(--leather-texture);
+  background-size: 100% 100%, 110px 110px;
+  background-repeat: no-repeat, repeat;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
+    inset -2px -2px 6px rgba(15, 21, 52, 0.45),
+    inset 1px 0 3px rgba(255, 255, 255, 0.12);
+}
+
+.leather-cover-front {
+  border-radius: 3px var(--book-corner-radius) var(--book-corner-radius) 3px;
+}
+
+.leather-cover-back {
+  border-radius: var(--book-corner-radius) 3px 3px var(--book-corner-radius);
+}
+
+.leather-hinge {
+  background: linear-gradient(
+    90deg,
+    rgba(16, 22, 54, 0.12) 0%,
+    rgba(12, 17, 45, 0.56) 44%,
+    rgba(255, 255, 255, 0.14) 68%,
+    rgba(16, 22, 54, 0.06) 100%
+  );
+}
+
+.leather-rim {
+  background-color: var(--leather-indigo-dark);
+  background-image: var(--leather-texture);
+  background-size: 110px 110px;
+}
+
+/* Silver hot-foil stamping & blind deboss */
+.silver-foil-text {
+  background: linear-gradient(
+    135deg,
+    #f6f8fd 0%,
+    #cfd6e6 28%,
+    #ffffff 50%,
+    #b7c1d8 74%,
+    #e8edf8 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(16, 22, 54, 0.42));
+}
+
+.blind-deboss {
+  color: rgba(24, 33, 74, 0.62);
+  filter: drop-shadow(0 1px 0 rgba(122, 141, 214, 0.22));
+}
+
+/* ===========================
+   Archival Paper & Spine Details
+   =========================== */
+
+.paper-surface {
+  background-color: var(--paper-cream);
+  background-image: var(--paper-texture);
+  background-size: 240px 240px;
+  background-repeat: repeat;
+}
+
+.paper-grain-overlay {
+  pointer-events: none;
+  background-image: var(--paper-texture);
+  background-size: 240px 240px;
+  background-repeat: repeat;
+  mix-blend-mode: multiply;
+  opacity: 0.32;
+}
+
+.spine-gutter-left {
+  background: linear-gradient(
+    to left,
+    rgba(24, 24, 27, 0.18) 0%,
+    rgba(24, 24, 27, 0.07) 18%,
+    rgba(24, 24, 27, 0.02) 48%,
+    rgba(24, 24, 27, 0) 100%
+  );
+}
+
+.spine-gutter-right {
+  background: linear-gradient(
+    to right,
+    rgba(24, 24, 27, 0.16) 0%,
+    rgba(24, 24, 27, 0.06) 18%,
+    rgba(24, 24, 27, 0.015) 48%,
+    rgba(24, 24, 27, 0) 100%
+  );
+}
+
+.spine-staple {
+  width: 3px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    #888c96 0%,
+    #f3f5f8 26%,
+    #cfd4dc 54%,
+    #666b75 84%,
+    #b6bcc6 100%
+  );
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.42),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+}
+
+/* Laser-perforated right-margin security mark */
+.perforated-margin {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  color: rgba(24, 24, 27, 0.28);
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.72),
+    0 -0.5px 0 rgba(0, 0, 0, 0.18);
+  user-select: none;
+  pointer-events: none;
+}
+
+/* ===========================
+   Scalloped Visa Stamp Borders
+   =========================== */
+
+.visa-stamp {
+  position: relative;
+  padding: 12px 14px;
+  border-radius: 4px;
+  /* Postage-stamp perforated silhouette using repeating radial cutouts */
+  --stamp-hole: 5px;
+  --stamp-pitch: 14px;
+  mask-image:
+    radial-gradient(circle at 0 50%, transparent var(--stamp-hole), #000 calc(var(--stamp-hole) + 0.6px)),
+    radial-gradient(circle at 100% 50%, transparent var(--stamp-hole), #000 calc(var(--stamp-hole) + 0.6px)),
+    radial-gradient(circle at 50% 0, transparent var(--stamp-hole), #000 calc(var(--stamp-hole) + 0.6px)),
+    radial-gradient(circle at 50% 100%, transparent var(--stamp-hole), #000 calc(var(--stamp-hole) + 0.6px));
+  mask-size:
+    100% var(--stamp-pitch),
+    100% var(--stamp-pitch),
+    var(--stamp-pitch) 100%,
+    var(--stamp-pitch) 100%;
+  mask-composite: intersect;
+  -webkit-mask-image:
+    radial-gradient(circle at 0 50%, transparent var(--stamp-hole), #000 calc(var(--stamp-hole) + 0.6px)),
+    radial-gradient(circle at 100% 50%, transparent var(--stamp-hole), #000 calc(var(--stamp-hole) + 0.6px)),
+    radial-gradient(circle at 50% 0, transparent var(--stamp-hole), #000 calc(var(--stamp-hole) + 0.6px)),
+    radial-gradient(circle at 50% 100%, transparent var(--stamp-hole), #000 calc(var(--stamp-hole) + 0.6px));
+  -webkit-mask-size:
+    100% var(--stamp-pitch),
+    100% var(--stamp-pitch),
+    var(--stamp-pitch) 100%,
+    var(--stamp-pitch) 100%;
+  -webkit-mask-composite: source-in;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), filter 200ms ease;
+}
+
+.visa-stamp:hover {
+  transform: translateY(-2px) rotate(-0.6deg);
+  filter: brightness(0.98) contrast(1.03);
+}
+
+.visa-stamp-mint {
+  background-color: var(--visa-mint);
+}
+
+.visa-stamp-rose {
+  background-color: var(--visa-rose);
+}
+
+.visa-stamp-lavender {
+  background-color: var(--visa-lavender);
+}
+
+.visa-stamp-yellow {
+  background-color: var(--visa-yellow);
+}
+
+/* ===========================
+   Gold Foil Metallic Seal
+   =========================== */
+
+.gold-foil-seal {
+  background: conic-gradient(
+    from 28deg at 46% 44%,
+    #b78628 0deg,
+    #f6de8d 42deg,
+    #d4a238 88deg,
+    #fff1b8 134deg,
+    #a8761c 188deg,
+    #eed179 238deg,
+    #c6932e 292deg,
+    #fae59c 332deg,
+    #b78628 360deg
+  );
+  box-shadow:
+    inset 0 1px 2px rgba(255, 250, 224, 0.85),
+    inset 0 -2px 4px rgba(105, 68, 12, 0.45),
+    0 4px 10px rgba(84, 58, 14, 0.28);
+}
+
+/* ===========================
+   Thermal Career Receipt
+   =========================== */
+
+.thermal-receipt {
+  background-color: #f7f6f1;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(236, 233, 224, 0.3) 100%),
+    var(--paper-texture);
+  background-size: 100% 100%, 240px 240px;
+  font-family: var(--font-mono);
+  color: #1c1b18;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 12px 26px -14px rgba(16, 28, 20, 0.35);
+}
+
+.receipt-dashed {
+  border-top: 1px dashed rgba(28, 27, 24, 0.26);
+}
+
+.receipt-barcode {
+  background: repeating-linear-gradient(
+    90deg,
+    #1c1b18 0px,
+    #1c1b18 2px,
+    transparent 2px,
+    transparent 4px,
+    #1c1b18 4px,
+    #1c1b18 5px,
+    transparent 5px,
+    transparent 8px,
+    #1c1b18 8px,
+    #1c1b18 11px,
+    transparent 11px,
+    transparent 13px
+  );
+}
+
+/* ===========================
+   Micro-Animations
+   =========================== */
+
+@keyframes receiptLineIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.receipt-line-animate {
+  animation: receiptLineIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes stampPop {
+  0% {
+    opacity: 0;
+    transform: scale(1.32) rotate(-14deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.96) rotate(-7deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+
+.stamp-pop {
+  animation: stampPop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes insertCardReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(12px, 18px, 0) scale(0.96) rotate(-2deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(-0.7deg);
+  }
+}
+
+@keyframes leafCrestSweepFront {
+  0% {
+    opacity: 0;
+    transform: translate3d(-18%, 0, 0);
+  }
+  48% {
+    opacity: 0.88;
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18%, 0, 0);
+  }
+}
+
+@keyframes leafCrestSweepBack {
+  0% {
+    opacity: 0;
+    transform: translate3d(18%, 0, 0);
+  }
+  52% {
+    opacity: 0.88;
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-18%, 0, 0);
+  }
+}
+
+@keyframes castShadowSweep {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+  45% {
+    opacity: 0.65;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.45);
+  }
+}
+
+/* ===========================
+   GPU-Only Spread Entrance Reveals
+   =========================== */
+
+@keyframes revealStampIn {
+  from {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes revealRiseIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes revealBarGrow {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes revealTrackSweep {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes revealGlintSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-135%, 0, 0) skewX(-22deg);
+  }
+  25% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(165%, 0, 0) skewX(-22deg);
+  }
+}
+
+.reveal-stamp {
+  animation: revealStampIn 320ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
+}
+
+.reveal-rise {
+  animation: revealRiseIn 360ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
+}
+
+.reveal-bar {
+  transform-origin: bottom center;
+  animation: revealBarGrow 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
+}
+
+.reveal-track {
+  animation: revealTrackSweep 540ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) both;
+}
+
+.reveal-glint {
+  position: relative;
+  overflow: hidden;
+}
+
+.reveal-glint::after {
+  content: "";
+  position: absolute;
+  inset: -15% 0;
+  width: 55%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 252, 232, 0.65) 50%,
+    transparent 100%
+  );
+  animation: revealGlintSweep 760ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 180ms) both;
+}
+
+/* ===========================
+   Showcase Micro-Interaction Keyframes
+   =========================== */
+
+@keyframes bookLandIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(1.028);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.book-land-in {
+  animation: bookLandIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mrzScanBeam {
+  0% {
+    opacity: 0;
+    transform: translate3d(-100%, 0, 0);
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.mrz-scan-beam {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 36%,
+    rgba(76, 91, 229, 0.22) 45%,
+    rgba(56, 189, 248, 0.82) 50%,
+    rgba(76, 91, 229, 0.22) 55%,
+    transparent 64%,
+    transparent 100%
+  );
+  animation: mrzScanBeam 650ms cubic-bezier(0.25, 0.85, 0.35, 1) both;
+}
+
+@keyframes shutterFlash {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.94;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.shutter-flash {
+  background: rgba(255, 255, 255, 0.94);
+  animation: shutterFlash 260ms ease-out both;
+}
+
+@keyframes bibSway {
+  0% {
+    transform: rotate(0deg);
+  }
+  24% {
+    transform: rotate(1.5deg);
+  }
+  52% {
+    transform: rotate(-1.1deg);
+  }
+  76% {
+    transform: rotate(0.55deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.bib-sway {
+  transform-origin: 50% 6%;
+}
+
+.bib-sway:hover {
+  animation: bibSway 560ms ease-in-out both;
+}
+
+/* ===========================
+   GPU-Composited Canopy Breeze
+   =========================== */
+
+.canopy-layer {
+  position: absolute;
+  inset: -5%;
+  width: 110%;
+  height: 110%;
+  object-fit: cover;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+@keyframes canopyDriftShadow {
+  0% {
+    transform: translate3d(-0.9%, -0.5%, 0) rotate(-0.35deg) scale(1.01);
+  }
+  33% {
+    transform: translate3d(0.7%, -0.8%, 0) rotate(0.22deg) scale(1.02);
+  }
+  66% {
+    transform: translate3d(1.0%, 0.6%, 0) rotate(0.38deg) scale(1.01);
+  }
+  100% {
+    transform: translate3d(-0.9%, -0.5%, 0) rotate(-0.35deg) scale(1.01);
+  }
+}
+
+@keyframes canopyDriftSun {
+  0% {
+    transform: translate3d(0.8%, 0.5%, 0) rotate(0.28deg) scale(1.015);
+  }
+  50% {
+    transform: translate3d(-1.0%, -0.6%, 0) rotate(-0.32deg) scale(1.0);
+  }
+  100% {
+    transform: translate3d(0.8%, 0.5%, 0) rotate(0.28deg) scale(1.015);
+  }
+}
+
+.canopy-drift-shadow {
+  animation: canopyDriftShadow 19s ease-in-out infinite;
+}
+
+.canopy-drift-sun {
+  animation: canopyDriftSun 23s ease-in-out infinite;
+}
+
+/* ===========================
+   Mobile Single-Page Passport Deck (< 1024px)
+   =========================== */
+
+@media (max-width: 1023px) {
+  :root {
+    --book-corner-radius: 14px;
+  }
+
+  .mobile-passport-deck {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    width: 100%;
+    padding: 72px 16px 28px;
+    box-sizing: border-box;
+  }
+
+  .mobile-page-card {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow:
+      0 22px 42px -16px rgba(13, 30, 18, 0.5),
+      0 6px 16px -6px rgba(13, 30, 18, 0.3);
+  }
+
+  .mobile-page-scroll {
+    max-height: calc(100dvh - 168px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-dot-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-3d,
+  .book-leaf,
+  .visa-stamp {
+    transition-duration: 120ms !important;
+  }
+
+  .receipt-line-animate,
+  .stamp-pop {
+    animation-duration: 1ms !important;
+  }
+
+  .canopy-drift-shadow,
+  .canopy-drift-sun {
+    animation: none !important;
+  }
+
+  .reveal-stamp,
+  .reveal-rise,
+  .reveal-bar,
+  .reveal-track,
+  .reveal-glint::after,
+  .book-land-in,
+  .bib-sway:hover {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+  }
+
+  .mrz-scan-beam,
+  .shutter-flash,
+  .reveal-glint::after {
+    animation: none !important;
+    display: none !important;
+  }
+}
+
+/* ===========================
+   A4 Print Resume Layout
+   =========================== */
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #16191c !important;
+    overflow: visible !important;
+    height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

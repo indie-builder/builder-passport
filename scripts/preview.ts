@@ -1,0 +1,41 @@
+import { resolve } from "node:path";
+
+const distDir = resolve(process.cwd(), "dist");
+const port = Number(process.env.PORT ?? 4173);
+
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port,
+  async fetch(req) {
+    const url = new URL(req.url);
+    const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
+    const candidate = resolve(distDir, `.${pathname}`);
+
+    if (!candidate.startsWith(distDir)) {
+      return new Response("Forbidden", { status: 403 });
+    }
+
+    const file = Bun.file(candidate);
+    if (await file.exists()) {
+      const isHtml = pathname.endsWith(".html");
+      return new Response(file, {
+        headers: {
+          "Cache-Control": isHtml
+            ? "no-cache"
+            : "public, max-age=31536000, immutable",
+        },
+      });
+    }
+
+    const fallback = Bun.file(resolve(distDir, "index.html"));
+    if (await fallback.exists()) {
+      return new Response(fallback, {
+        headers: { "Cache-Control": "no-cache" },
+      });
+    }
+
+    return new Response("Not Found", { status: 404 });
+  },
+});
+
+console.log(`Builder Passport preview server running at ${server.url}`);
