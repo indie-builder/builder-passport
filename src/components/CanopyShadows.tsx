@@ -1,243 +1,91 @@
 import { useEffect, useRef } from "react";
 import type { MatTheme } from "./CuttingMat";
 
-const BUFFER_W = 480;
-const BUFFER_H = 270;
+const W = 480, H = 270;
 
-interface LeafSpec {
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-  angle: number;
-  alpha: number;
-}
-
-interface SunPoolSpec {
-  x: number;
-  y: number;
-  r: number;
-  alpha: number;
-}
-
-interface CanopyThemeConfig {
-  shadowOpacity: number;
-  sunOpacity: number;
-  sunBoost: number;
-  sunRgbInner: string;
-  sunRgbMid: string;
-}
-
-const CANOPY_THEME_CONFIG: Record<MatTheme, CanopyThemeConfig> = {
-  classic: {
-    shadowOpacity: 0.72,
-    sunOpacity: 0.75,
-    sunBoost: 1,
-    sunRgbInner: "255, 246, 218",
-    sunRgbMid: "255, 240, 200",
-  },
-  pine: {
-    shadowOpacity: 0.66,
-    sunOpacity: 0.82,
-    sunBoost: 1.08,
-    sunRgbInner: "255, 246, 216",
-    sunRgbMid: "255, 239, 198",
-  },
-  graphite: {
-    shadowOpacity: 0.58,
-    sunOpacity: 0.95,
-    sunBoost: 1.38,
-    sunRgbInner: "255, 245, 214",
-    sunRgbMid: "255, 236, 190",
-  },
+type CanopyCfg = { shadowOpacity: number; sunOpacity: number; sunBoost: number; sunInner: string; sunMid: string };
+const CONFIGS: Record<MatTheme, CanopyCfg> = {
+  classic: { shadowOpacity: 0.72, sunOpacity: 0.75, sunBoost: 1, sunInner: "255,246,218", sunMid: "255,240,200" },
+  pine: { shadowOpacity: 0.66, sunOpacity: 0.82, sunBoost: 1.08, sunInner: "255,246,216", sunMid: "255,239,198" },
+  graphite: { shadowOpacity: 0.58, sunOpacity: 0.95, sunBoost: 1.38, sunInner: "255,245,214", sunMid: "255,236,190" },
 };
 
-function seededRand(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
+const CLUSTERS = [
+  [52, 36, 95, 56, 22, 1.1], [140, 14, 80, 44, 16, 0.95], [36, 132, 68, 72, 18, 1.0],
+  [64, 238, 110, 58, 22, 1.12], [170, 256, 72, 42, 14, 0.92], [266, 26, 76, 46, 14, 0.9],
+  [416, 48, 96, 68, 24, 1.12], [448, 148, 74, 66, 18, 1.05], [412, 238, 108, 56, 24, 1.15], [205, 196, 76, 52, 12, 0.85],
+] as const;
 
-/**
- * Deterministic organic foliage clusters framing the sunlit desk, matching
- * Google AI Studio Builder Passport's dappled tree canopy.
- */
-function buildCanopyScene(): { leaves: LeafSpec[]; sunPools: SunPoolSpec[] } {
-  const rand = seededRand(20260808);
-  const leaves: LeafSpec[] = [];
+const SUN_POOLS = [
+  [220, 112, 92, 0.28], [312, 94, 80, 0.24], [282, 186, 76, 0.22],
+  [146, 146, 68, 0.2], [356, 158, 62, 0.18], [196, 54, 58, 0.17],
+] as const;
 
-  const clusters: {
-    cx: number;
-    cy: number;
-    spreadX: number;
-    spreadY: number;
-    count: number;
-    scale: number;
-  }[] = [
-    // Top-left overhanging bough
-    { cx: 52, cy: 36, spreadX: 95, spreadY: 56, count: 22, scale: 1.1 },
-    { cx: 140, cy: 14, spreadX: 80, spreadY: 44, count: 16, scale: 0.95 },
-    // Mid-left trailing branch
-    { cx: 36, cy: 132, spreadX: 68, spreadY: 72, count: 18, scale: 1.0 },
-    // Bottom-left foliage cluster
-    { cx: 64, cy: 238, spreadX: 110, spreadY: 58, count: 22, scale: 1.12 },
-    { cx: 170, cy: 256, spreadX: 72, spreadY: 42, count: 14, scale: 0.92 },
-    // Top-center wispy branch reaching over the book
-    { cx: 266, cy: 26, spreadX: 76, spreadY: 46, count: 14, scale: 0.9 },
-    // Top-right & mid-right lush canopy
-    { cx: 416, cy: 48, spreadX: 96, spreadY: 68, count: 24, scale: 1.12 },
-    { cx: 448, cy: 148, spreadX: 74, spreadY: 66, count: 18, scale: 1.05 },
-    // Bottom-right dense shadow mass
-    { cx: 412, cy: 238, spreadX: 108, spreadY: 56, count: 24, scale: 1.15 },
-    // Soft diagonal shadow dappled lightly across center-lower book
-    { cx: 205, cy: 196, spreadX: 76, spreadY: 52, count: 12, scale: 0.85 },
-  ];
-
-  for (const cluster of clusters) {
-    for (let i = 0; i < cluster.count; i++) {
-      const a = rand() * Math.PI * 2;
-      const d = Math.pow(rand(), 0.72);
-      const x = cluster.cx + Math.cos(a) * cluster.spreadX * d;
-      const y = cluster.cy + Math.sin(a) * cluster.spreadY * d;
-      const rx = (11 + rand() * 19) * cluster.scale;
-      const ry = (6 + rand() * 11) * cluster.scale;
-      leaves.push({
-        x,
-        y,
-        rx,
-        ry,
-        angle: rand() * Math.PI,
-        alpha: 0.14 + rand() * 0.2,
+const LEAVES = (() => {
+  let s = 20260808 >>> 0;
+  const rand = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const out: { x: number; y: number; rx: number; ry: number; angle: number; alpha: number }[] = [];
+  for (const [cx, cy, sx, sy, count, scale] of CLUSTERS) {
+    for (let i = 0; i < count; i++) {
+      const a = rand() * Math.PI * 2, d = Math.pow(rand(), 0.72);
+      out.push({
+        x: cx + Math.cos(a) * sx * d, y: cy + Math.sin(a) * sy * d,
+        rx: (11 + rand() * 19) * scale, ry: (6 + rand() * 11) * scale,
+        angle: rand() * Math.PI, alpha: 0.14 + rand() * 0.2,
       });
     }
   }
+  return out;
+})();
 
-  const sunPools: SunPoolSpec[] = [
-    { x: 220, y: 112, r: 92, alpha: 0.28 },
-    { x: 312, y: 94, r: 80, alpha: 0.24 },
-    { x: 282, y: 186, r: 76, alpha: 0.22 },
-    { x: 146, y: 146, r: 68, alpha: 0.2 },
-    { x: 356, y: 158, r: 62, alpha: 0.18 },
-    { x: 196, y: 54, r: 58, alpha: 0.17 },
-  ];
-
-  return { leaves, sunPools };
-}
-
-const SCENE = buildCanopyScene();
-
-/**
- * Draws all leaves unblurred onto an offscreen canvas, then blits once with
- * a single Gaussian blur pass (1 blur total on mount instead of 188/frame).
- */
-function renderStaticShadowLayer(canvas: HTMLCanvasElement): void {
+function renderShadows(canvas: HTMLCanvasElement): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-
-  const offscreen = document.createElement("canvas");
-  offscreen.width = BUFFER_W;
-  offscreen.height = BUFFER_H;
-  const offCtx = offscreen.getContext("2d");
-  if (!offCtx) return;
-
-  for (const leaf of SCENE.leaves) {
-    offCtx.save();
-    offCtx.translate(leaf.x, leaf.y);
-    offCtx.rotate(leaf.angle);
-    offCtx.fillStyle = `rgba(18, 34, 28, ${leaf.alpha.toFixed(3)})`;
-    offCtx.beginPath();
-    offCtx.ellipse(0, 0, leaf.rx, leaf.ry, 0, 0, Math.PI * 2);
-    offCtx.fill();
-    offCtx.restore();
+  const off = document.createElement("canvas");
+  off.width = W; off.height = H;
+  const octx = off.getContext("2d");
+  if (!octx) return;
+  for (const l of LEAVES) {
+    octx.save(); octx.translate(l.x, l.y); octx.rotate(l.angle);
+    octx.fillStyle = `rgba(18,34,28,${l.alpha.toFixed(3)})`;
+    octx.beginPath(); octx.ellipse(0, 0, l.rx, l.ry, 0, 0, Math.PI * 2); octx.fill();
+    octx.restore();
   }
-
-  ctx.clearRect(0, 0, BUFFER_W, BUFFER_H);
-  ctx.save();
-  ctx.filter = "blur(6.5px)";
-  ctx.drawImage(offscreen, 0, 0);
-  ctx.restore();
+  ctx.clearRect(0, 0, W, H);
+  ctx.save(); ctx.filter = "blur(6.5px)"; ctx.drawImage(off, 0, 0); ctx.restore();
 }
 
-function renderStaticSunLayer(canvas: HTMLCanvasElement, config: CanopyThemeConfig): void {
+function renderSun(canvas: HTMLCanvasElement, cfg: CanopyCfg): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-
-  ctx.clearRect(0, 0, BUFFER_W, BUFFER_H);
-  for (const pool of SCENE.sunPools) {
-    const innerAlpha = Math.min(0.65, pool.alpha * config.sunBoost);
-    const midAlpha = Math.min(0.35, innerAlpha * 0.45);
-    const grad = ctx.createRadialGradient(pool.x, pool.y, pool.r * 0.08, pool.x, pool.y, pool.r);
-    grad.addColorStop(0, `rgba(${config.sunRgbInner}, ${innerAlpha.toFixed(3)})`);
-    grad.addColorStop(0.55, `rgba(${config.sunRgbMid}, ${midAlpha.toFixed(3)})`);
-    grad.addColorStop(1, `rgba(${config.sunRgbMid}, 0)`);
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(pool.x, pool.y, pool.r, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.clearRect(0, 0, W, H);
+  for (const [x, y, r, alpha] of SUN_POOLS) {
+    const ia = Math.min(0.65, alpha * cfg.sunBoost), ma = Math.min(0.35, ia * 0.45);
+    const g = ctx.createRadialGradient(x, y, r * 0.08, x, y, r);
+    g.addColorStop(0, `rgba(${cfg.sunInner},${ia.toFixed(3)})`);
+    g.addColorStop(0.55, `rgba(${cfg.sunMid},${ma.toFixed(3)})`);
+    g.addColorStop(1, `rgba(${cfg.sunMid},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
 }
 
-export function CanopyShadows({
-  enabled = true,
-  theme = "classic",
-}: {
-  enabled?: boolean;
-  theme?: MatTheme;
-}) {
-  const shadowCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sunCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const shadowRenderedRef = useRef(false);
-
-  const config = CANOPY_THEME_CONFIG[theme];
+export function CanopyShadows({ enabled = true, theme = "classic" }: { enabled?: boolean; theme?: MatTheme }) {
+  const shadowRef = useRef<HTMLCanvasElement | null>(null);
+  const sunRef = useRef<HTMLCanvasElement | null>(null);
+  const paintedRef = useRef(false);
+  const cfg = CONFIGS[theme];
 
   useEffect(() => {
-    if (shadowRenderedRef.current) return;
-    const shadowCanvas = shadowCanvasRef.current;
-    if (!shadowCanvas) return;
-
-    renderStaticShadowLayer(shadowCanvas);
-    shadowRenderedRef.current = true;
+    if (!paintedRef.current && shadowRef.current) { renderShadows(shadowRef.current); paintedRef.current = true; }
   }, []);
-
   useEffect(() => {
-    const sunCanvas = sunCanvasRef.current;
-    if (!sunCanvas) return;
-
-    renderStaticSunLayer(sunCanvas, CANOPY_THEME_CONFIG[theme]);
+    if (sunRef.current) renderSun(sunRef.current, CONFIGS[theme]);
   }, [theme]);
 
   return (
-    <div
-      aria-hidden="true"
-      className="fixed inset-0 pointer-events-none select-none overflow-hidden transition-opacity duration-500"
-      style={{
-        zIndex: 30,
-        opacity: enabled ? 1 : 0,
-      }}
-    >
-      <canvas
-        ref={shadowCanvasRef}
-        width={BUFFER_W}
-        height={BUFFER_H}
-        className="canopy-layer canopy-drift-shadow transition-opacity duration-300"
-        style={{
-          mixBlendMode: "multiply",
-          opacity: config.shadowOpacity,
-        }}
-      />
-      <canvas
-        ref={sunCanvasRef}
-        width={BUFFER_W}
-        height={BUFFER_H}
-        className="canopy-layer canopy-drift-sun transition-opacity duration-300"
-        style={{
-          mixBlendMode: "soft-light",
-          opacity: config.sunOpacity,
-        }}
-      />
+    <div aria-hidden="true" className="fixed inset-0 pointer-events-none select-none overflow-hidden transition-opacity duration-500" style={{ zIndex: 30, opacity: enabled ? 1 : 0 }}>
+      <canvas ref={shadowRef} width={W} height={H} className="canopy-layer canopy-drift-shadow transition-opacity duration-300" style={{ mixBlendMode: "multiply", opacity: cfg.shadowOpacity }} />
+      <canvas ref={sunRef} width={W} height={H} className="canopy-layer canopy-drift-sun transition-opacity duration-300" style={{ mixBlendMode: "soft-light", opacity: cfg.sunOpacity }} />
     </div>
   );
 }

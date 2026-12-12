@@ -4,43 +4,28 @@ let soundEnabledCache: boolean | null = null;
 let audioCtx: AudioContext | null = null;
 let noiseBuffer: AudioBuffer | null = null;
 let userInteracted = false;
-let gestureHooksInstalled = false;
 
 interface WebkitWindow extends Window {
   webkitAudioContext?: typeof AudioContext;
 }
 
-function readPersistedEnabled(): boolean {
-  if (typeof window === "undefined") return true;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === "false" || raw === "0") return false;
-    return true;
-  } catch {
-    return true;
-  }
-}
-
-function installGestureHooks(): void {
-  if (gestureHooksInstalled || typeof window === "undefined") return;
-  gestureHooksInstalled = true;
-
-  const markInteracted = () => {
+if (typeof window !== "undefined") {
+  const unlock = () => {
     userInteracted = true;
-    if (audioCtx && audioCtx.state === "suspended") {
-      void audioCtx.resume().catch(() => {});
-    }
+    if (audioCtx?.state === "suspended") void audioCtx.resume().catch(() => {});
   };
-
-  window.addEventListener("pointerdown", markInteracted, { capture: true, passive: true });
-  window.addEventListener("keydown", markInteracted, { capture: true, passive: true });
+  window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
+  window.addEventListener("keydown", unlock, { capture: true, passive: true });
 }
-
-installGestureHooks();
 
 export function isSoundEnabled(): boolean {
   if (soundEnabledCache === null) {
-    soundEnabledCache = readPersistedEnabled();
+    try {
+      const raw = typeof window === "undefined" ? null : window.localStorage.getItem(STORAGE_KEY);
+      soundEnabledCache = raw !== "false" && raw !== "0";
+    } catch {
+      soundEnabledCache = true;
+    }
   }
   return soundEnabledCache;
 }
@@ -49,26 +34,16 @@ export function setSoundEnabled(enabled: boolean): void {
   soundEnabledCache = enabled;
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, enabled ? "true" : "false");
-  } catch {
-    // Ignore storage restrictions
-  }
+    window.localStorage.setItem(STORAGE_KEY, String(enabled));
+  } catch { /* ignore storage restrictions */ }
 }
 
 function getContext(): AudioContext | null {
   if (!isSoundEnabled() || typeof window === "undefined") return null;
-
-  // Never create/resume an AudioContext prior to user gesture (prevents Chrome autoplay warnings)
-  const navActivation = (
-    navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }
-  ).userActivation;
-  if (!userInteracted && !navActivation?.hasBeenActive) {
-    return null;
-  }
-
+  const nav = navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } };
+  if (!userInteracted && !nav.userActivation?.hasBeenActive) return null;
   if (!audioCtx) {
-    const Ctor =
-      window.AudioContext ?? (window as WebkitWindow).webkitAudioContext;
+    const Ctor = window.AudioContext ?? (window as WebkitWindow).webkitAudioContext;
     if (!Ctor) return null;
     try {
       audioCtx = new Ctor();
@@ -76,339 +51,127 @@ function getContext(): AudioContext | null {
       return null;
     }
   }
-
-  if (audioCtx.state === "suspended") {
-    void audioCtx.resume().catch(() => {});
-  }
-  if (audioCtx.state === "closed") {
-    return null;
-  }
-
-  return audioCtx;
+  if (audioCtx.state === "suspended") void audioCtx.resume().catch(() => {});
+  return audioCtx.state === "closed" ? null : audioCtx;
 }
 
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
-  if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) {
-    return noiseBuffer;
+  if (noiseBuffer?.sampleRate === ctx.sampleRate) return noiseBuffer;
+  const len = Math.floor(ctx.sampleRate * 0.65);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + w * 0.029;
+    b1 = 0.985 * b1 + w * 0.032;
+    b2 = 0.95 * b2 + w * 0.048;
+    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.18) * 1.4));
   }
-  const length = Math.floor(ctx.sampleRate * 0.65);
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-
-  // Softly shaped pink-ish noise sounds much warmer and more organic than raw white noise
-  let b0 = 0;
-  let b1 = 0;
-  let b2 = 0;
-  for (let i = 0; i < length; i++) {
-    const white = Math.random() * 2 - 1;
-    b0 = 0.997 * b0 + white * 0.029;
-    b1 = 0.985 * b1 + white * 0.032;
-    b2 = 0.95 * b2 + white * 0.048;
-    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.18) * 1.4));
-  }
-
-  noiseBuffer = buffer;
-  return buffer;
+  return (noiseBuffer = buf);
 }
 
-function playFilteredNoise(
-  ctx: AudioContext,
-  options: {
-    startOffset?: number;
-    duration: number;
-    filterType: BiquadFilterType;
-    startFreq: number;
-    midFreq?: number;
-    endFreq: number;
-    q?: number;
-    peakGain: number;
-    attack?: number;
-  },
-): void {
-  const now = ctx.currentTime + (options.startOffset ?? 0);
-  const dur = options.duration;
-  const attack = Math.min(options.attack ?? 0.02, dur * 0.45);
+type NoiseOpts = {
+  offset?: number; dur: number; type: BiquadFilterType;
+  f0: number; fMid?: number; f1: number; q?: number; gain: number; atk?: number;
+};
 
+function playNoise(ctx: AudioContext, o: NoiseOpts): void {
+  const t = ctx.currentTime + (o.offset ?? 0);
+  const atk = Math.min(o.atk ?? 0.02, o.dur * 0.45);
   const src = ctx.createBufferSource();
   src.buffer = getNoiseBuffer(ctx);
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = options.filterType;
-  filter.Q.setValueAtTime(options.q ?? 1.2, now);
-  filter.frequency.setValueAtTime(options.startFreq, now);
-  if (options.midFreq !== undefined) {
-    filter.frequency.exponentialRampToValueAtTime(options.midFreq, now + dur * 0.42);
-    filter.frequency.exponentialRampToValueAtTime(options.endFreq, now + dur);
-  } else {
-    filter.frequency.exponentialRampToValueAtTime(options.endFreq, now + dur);
-  }
-
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(options.peakGain, now + attack);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-  src.connect(filter);
-  filter.connect(gain);
-  gain.connect(ctx.destination);
-
-  const maxOffset = Math.max(0, src.buffer.duration - dur - 0.01);
-  src.start(now, Math.random() * maxOffset, dur + 0.02);
+  const flt = ctx.createBiquadFilter();
+  flt.type = o.type;
+  flt.Q.setValueAtTime(o.q ?? 1.2, t);
+  flt.frequency.setValueAtTime(o.f0, t);
+  if (o.fMid !== undefined) flt.frequency.exponentialRampToValueAtTime(o.fMid, t + o.dur * 0.42);
+  flt.frequency.exponentialRampToValueAtTime(o.f1, t + o.dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(o.gain, t + atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+  src.connect(flt);
+  flt.connect(g);
+  g.connect(ctx.destination);
+  src.start(t, Math.random() * Math.max(0, src.buffer.duration - o.dur - 0.01), o.dur + 0.02);
 }
 
-/**
- * Soft pebbled leather lift/close + muted woody desk thump.
- */
+function playTone(
+  ctx: AudioContext, type: OscillatorType, f0: number, f1: number,
+  dur: number, peak: number, atk: number, offset = 0, freqDur = dur,
+): void {
+  const t = ctx.currentTime + offset;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(f0, t);
+  osc.frequency.exponentialRampToValueAtTime(f1, t + freqDur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g);
+  g.connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.01);
+}
+
 export function playCoverFlip(opening: boolean): void {
   const ctx = getContext();
   if (!ctx) return;
-  const now = ctx.currentTime;
-
-  // Leather brush whoosh
-  playFilteredNoise(ctx, {
-    duration: 0.24,
-    filterType: "lowpass",
-    startFreq: opening ? 320 : 540,
-    midFreq: opening ? 920 : 760,
-    endFreq: opening ? 420 : 240,
-    q: 0.9,
-    peakGain: 0.14,
-    attack: 0.035,
-  });
-
-  // Warm muted woody desk thump
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-
-  const thumpStart = opening ? now + 0.02 : now + 0.055;
-  osc.frequency.setValueAtTime(opening ? 96 : 115, thumpStart);
-  osc.frequency.exponentialRampToValueAtTime(opening ? 46 : 48, thumpStart + 0.12);
-
-  gain.gain.setValueAtTime(0.0001, thumpStart);
-  gain.gain.linearRampToValueAtTime(opening ? 0.11 : 0.16, thumpStart + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, thumpStart + 0.13);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(thumpStart);
-  osc.stop(thumpStart + 0.14);
+  playNoise(ctx, { dur: 0.24, type: "lowpass", f0: opening ? 320 : 540, fMid: opening ? 920 : 760, f1: opening ? 420 : 240, q: 0.9, gain: 0.14, atk: 0.035 });
+  playTone(ctx, "sine", opening ? 96 : 115, opening ? 46 : 48, 0.13, opening ? 0.11 : 0.16, 0.012, opening ? 0.02 : 0.055, 0.12);
 }
 
-/**
- * Crisp archival cotton paper turn whoosh with subtle mid-flip crinkle transient.
- */
 export function playPaperFlip(direction: "next" | "prev" = "next"): void {
   const ctx = getContext();
   if (!ctx) return;
-
-  const isNext = direction === "next";
-  playFilteredNoise(ctx, {
-    duration: 0.2,
-    filterType: "bandpass",
-    startFreq: isNext ? 520 : 620,
-    midFreq: isNext ? 2300 : 1950,
-    endFreq: isNext ? 820 : 680,
-    q: 1.35,
-    peakGain: 0.14,
-    attack: 0.028,
-  });
-
-  // Delicate mid-flip paper crinkle transient
-  playFilteredNoise(ctx, {
-    startOffset: 0.072,
-    duration: 0.055,
-    filterType: "highpass",
-    startFreq: 2600,
-    endFreq: 1600,
-    q: 0.8,
-    peakGain: 0.042,
-    attack: 0.008,
-  });
+  const n = direction === "next";
+  playNoise(ctx, { dur: 0.2, type: "bandpass", f0: n ? 520 : 620, fMid: n ? 2300 : 1950, f1: n ? 820 : 680, q: 1.35, gain: 0.14, atk: 0.028 });
+  playNoise(ctx, { offset: 0.072, dur: 0.055, type: "highpass", f0: 2600, f1: 1600, q: 0.8, gain: 0.042, atk: 0.008 });
 }
 
-/**
- * Heavier cardstock gatefold flap swing (Spread 02 thermal receipt flap).
- */
 export function playGatefoldSwing(opening: boolean): void {
   const ctx = getContext();
   if (!ctx) return;
-
-  playFilteredNoise(ctx, {
-    duration: 0.18,
-    filterType: "bandpass",
-    startFreq: opening ? 420 : 1280,
-    midFreq: opening ? 1500 : 880,
-    endFreq: opening ? 680 : 410,
-    q: 1.1,
-    peakGain: 0.125,
-    attack: 0.025,
-  });
+  playNoise(ctx, { dur: 0.18, type: "bandpass", f0: opening ? 420 : 1280, fMid: opening ? 1500 : 880, f1: opening ? 680 : 410, q: 1.1, gain: 0.125, atk: 0.025 });
 }
 
-/**
- * Delicate thermal receipt stepper-motor feed (5 crisp micro-ticks spaced 70ms apart).
- */
 export function playThermalReprint(): void {
   const ctx = getContext();
   if (!ctx) return;
-
   for (let i = 0; i < 5; i++) {
-    const offset = i * 0.07;
-    playFilteredNoise(ctx, {
-      startOffset: offset,
-      duration: 0.026,
-      filterType: "highpass",
-      startFreq: 2600 + (i % 2) * 320,
-      endFreq: 1800,
-      q: 1.4,
-      peakGain: 0.058,
-      attack: 0.004,
-    });
+    playNoise(ctx, { offset: i * 0.07, dur: 0.026, type: "highpass", f0: 2600 + (i % 2) * 320, f1: 1800, q: 1.4, gain: 0.058, atk: 0.004 });
   }
 }
 
-/**
- * Satisfying rubber ink-pad stamp thump + crisp paper slap.
- */
 export function playStampThunk(): void {
   const ctx = getContext();
   if (!ctx) return;
-  const now = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(165, now);
-  osc.frequency.exponentialRampToValueAtTime(56, now + 0.11);
-
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(0.18, now + 0.009);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.13);
-
-  // Short crisp paper contact slap
-  playFilteredNoise(ctx, {
-    duration: 0.048,
-    filterType: "bandpass",
-    startFreq: 1150,
-    endFreq: 480,
-    q: 1.1,
-    peakGain: 0.1,
-    attack: 0.004,
-  });
+  playTone(ctx, "sine", 165, 56, 0.12, 0.18, 0.009, 0, 0.11);
+  playNoise(ctx, { dur: 0.048, type: "bandpass", f0: 1150, f1: 480, q: 1.1, gain: 0.1, atk: 0.004 });
 }
 
-/**
- * Soft paper insert card slide (PassportInsertCard / Q&A card).
- */
 export function playCardSlide(opening: boolean): void {
   const ctx = getContext();
   if (!ctx) return;
-
-  playFilteredNoise(ctx, {
-    duration: 0.115,
-    filterType: "bandpass",
-    startFreq: opening ? 900 : 1680,
-    endFreq: opening ? 1800 : 860,
-    q: 1.5,
-    peakGain: 0.09,
-    attack: 0.016,
-  });
+  playNoise(ctx, { dur: 0.115, type: "bandpass", f0: opening ? 900 : 1680, f1: opening ? 1800 : 860, q: 1.5, gain: 0.09, atk: 0.016 });
 }
 
-/**
- * Ultra-subtle tactile tap for stickers, year stamps, swatches, and chips.
- */
 export function playMicroTick(): void {
   const ctx = getContext();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.setValueAtTime(2200, now);
-  osc.frequency.exponentialRampToValueAtTime(1320, now + 0.022);
-
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(0.045, now + 0.003);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.026);
+  if (ctx) playTone(ctx, "triangle", 2200, 1320, 0.022, 0.045, 0.003);
 }
 
-/**
- * Ultra-crisp photo-booth mechanical shutter double-click (~45ms).
- */
 export function playShutterClick(): void {
   const ctx = getContext();
   if (!ctx) return;
-  const now = ctx.currentTime;
-
-  // Curtain open snap (0ms) + curtain close metallic click (+26ms)
-  playFilteredNoise(ctx, {
-    startOffset: 0,
-    duration: 0.018,
-    filterType: "highpass",
-    startFreq: 3400,
-    endFreq: 1900,
-    q: 1.4,
-    peakGain: 0.09,
-    attack: 0.002,
-  });
-  playFilteredNoise(ctx, {
-    startOffset: 0.026,
-    duration: 0.019,
-    filterType: "bandpass",
-    startFreq: 4200,
-    endFreq: 2100,
-    q: 1.8,
-    peakGain: 0.08,
-    attack: 0.002,
-  });
-
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.setValueAtTime(1650, now);
-  osc.frequency.exponentialRampToValueAtTime(620, now + 0.016);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(0.055, now + 0.002);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.02);
+  playNoise(ctx, { offset: 0, dur: 0.018, type: "highpass", f0: 3400, f1: 1900, q: 1.4, gain: 0.09, atk: 0.002 });
+  playNoise(ctx, { offset: 0.026, dur: 0.019, type: "bandpass", f0: 4200, f1: 2100, q: 1.8, gain: 0.08, atk: 0.002 });
+  playTone(ctx, "triangle", 1650, 620, 0.018, 0.055, 0.002, 0, 0.016);
 }
 
-/**
- * Gentle warm passport-scanner chime (880Hz -> 1320Hz soft sine sweep, ~180ms).
- */
 export function playScanChime(): void {
   const ctx = getContext();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(880, now);
-  osc.frequency.exponentialRampToValueAtTime(1320, now + 0.14);
-
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(0.06, now + 0.016);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.19);
+  if (ctx) playTone(ctx, "sine", 880, 1320, 0.18, 0.06, 0.016, 0, 0.14);
 }
