@@ -25,15 +25,15 @@ export const HelloSticker = memo(function HelloSticker({ isActivePage, onJump }:
         style={{ ...FRONT_FACE, background: "#FCFBF7", boxShadow: "0 8px 18px rgba(18,25,22,0.24), 0 2px 4px rgba(18,25,22,0.16)" }}
       >
         <div className="flex h-full w-full flex-col overflow-hidden rounded-[9%] border-[1.5px] border-[#C84D51] bg-[#D95D60]">
-          <div className="flex flex-col items-center justify-center pt-[4.5%] pb-[2.5%] leading-none text-[#FDFBF7]">
-            <span className="font-display font-black tracking-[0.06em]" style={{ fontSize: "clamp(13px, 1.85vw, 24px)", lineHeight: 0.96 }}>HELLO</span>
-            <span className="font-editorial mt-[1.5%] tracking-[0.04em] opacity-95" style={{ fontSize: "clamp(7px, 0.72vw, 10.5px)" }}>my name is</span>
+          <div className="flex shrink-0 flex-col items-center justify-center pt-[3%] pb-[1.5%] leading-none text-[#FDFBF7]">
+            <span className="font-display font-black tracking-[0.06em]" style={{ fontSize: "clamp(11px, 1.45vw, 19px)", lineHeight: 0.94 }}>HELLO</span>
+            <span className="font-editorial mt-[1%] tracking-[0.04em] opacity-95" style={{ fontSize: "clamp(6.5px, 0.62vw, 9px)" }}>my name is</span>
           </div>
-          <div className="mx-[4.5%] flex flex-1 flex-col items-center justify-center rounded-[5%] bg-[#FBF9F4] px-[4%]">
-            <span className="font-marker font-bold text-[#1A1C1E]" style={{ fontSize: "clamp(18px, 2.3vw, 31px)", lineHeight: 1.02, transform: "rotate(-2deg)" }}>陈远</span>
-            <span className="font-mono-mrz mt-[1%] tracking-[0.05em] text-[#5B6066]" style={{ fontSize: "clamp(6px, 0.58vw, 8.5px)" }}>@indie-builder</span>
+          <div className="mx-[4.5%] flex min-h-0 flex-1 flex-col items-center justify-center rounded-[5%] bg-[#FBF9F4] px-[4%]">
+            <span className="font-marker font-bold text-[#1A1C1E]" style={{ fontSize: "clamp(14px, 1.85vw, 25px)", lineHeight: 1.0, transform: "rotate(-2deg)" }}>陈远</span>
+            <span className="font-mono-mrz mt-[1%] tracking-[0.05em] text-[#5B6066]" style={{ fontSize: "clamp(5.5px, 0.52vw, 7.5px)" }}>@indie-builder</span>
           </div>
-          <div className="font-mono-mrz flex items-center justify-center py-[3.2%] text-center font-medium tracking-[0.11em] text-[#FDECEB]/90" style={{ fontSize: "clamp(5.5px, 0.5vw, 7.5px)" }}>
+          <div className="font-mono-mrz flex shrink-0 items-center justify-center px-[4%] py-[2.2%] text-center font-medium tracking-[0.1em] whitespace-nowrap text-[#FDECEB]/95" style={{ fontSize: "clamp(5px, 0.46vw, 7px)", lineHeight: 1.1 }}>
             {HELLO_ROLES[roleIdx]}
           </div>
         </div>

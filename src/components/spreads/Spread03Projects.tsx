@@ -41,7 +41,7 @@ function RunningTrackHalf({
             >
               <span
                 aria-hidden="true"
-                className={`transition-all duration-200 ${sel ? `-mt-[4px] h-[8px] w-[8px] rounded-full bg-[#4C5BE5] ring-2 ring-[#4C5BE5]/25 ${alignEnd ? "translate-x-[3px]" : "-translate-x-[3px]"}` : "h-[6px] w-px bg-[#171717]/55 group-hover/ms:bg-[#4C5BE5]"}`}
+                className={`transition-all duration-200 ${sel ? `-mt-[2px] h-[8px] w-[8px] rounded-full bg-[#4C5BE5] ring-2 ring-[#4C5BE5]/25 ${alignEnd ? "translate-x-[3px]" : "-translate-x-[3px]"}` : "h-[6px] w-px bg-[#171717]/55 group-hover/ms:bg-[#4C5BE5]"}`}
               />
               <div className={`font-mono-mrz mt-0.5 flex items-baseline gap-1 text-[clamp(7.5px,0.66vw,9.5px)] leading-none transition-colors ${sel ? "text-[#4C5BE5]" : "text-[#171717]/80 group-hover/ms:text-[#4C5BE5]"}`}>
                 <span className="font-bold">{m.year}</span>
@@ -109,8 +109,8 @@ export function Spread03Right({
   return (
     <div className="paper-surface relative flex h-full w-full flex-col justify-between bg-[#F1EFE7] text-[#171717]">
       <div className="flex flex-1 flex-col items-center justify-center pt-[8%] pr-[11%] pl-[7%] pb-[3%]">
-        <div className={`w-full max-w-[330px] ${isActive ? "reveal-rise" : ""}`} style={{ "--d": "80ms" } as RevealStyle}>
-          <div className="bib-sway relative w-full -rotate-[2.5deg] rounded-[8px] border border-[#171717]/10 bg-[#FAF9F4] transition-transform duration-300 ease-out hover:-rotate-[1deg]" style={{ boxShadow: "0 14px 30px -12px rgba(18,22,38,0.2), 0 2px 6px rgba(18,22,38,0.06)" }}>
+        <div className={`group/bib w-full max-w-[330px] ${isActive ? "reveal-rise" : ""}`} style={{ "--d": "80ms" } as RevealStyle}>
+          <div className="bib-sway relative w-full -rotate-[2.5deg] rounded-[8px] border border-[#171717]/10 bg-[#FAF9F4] transition-transform duration-300 ease-out group-hover/bib:-rotate-[1deg]" style={{ boxShadow: "0 14px 30px -12px rgba(18,22,38,0.2), 0 2px 6px rgba(18,22,38,0.06)" }}>
             {PIN_POS.map((cls) => <span key={cls} aria-hidden="true" className={`pointer-events-none absolute z-10 h-1.5 w-1.5 rounded-full ${cls}`} />)}
             <div className="rounded-t-[7px] bg-[#93DFC3] px-4 py-[clamp(7px,1.1vh,11px)] text-center">
               <div className="font-display truncate font-bold tracking-[0.06em] text-[#14201B] uppercase" style={{ fontSize: "clamp(11px, 1.02vw, 14px)" }}>{engineering.bibTitle}</div>

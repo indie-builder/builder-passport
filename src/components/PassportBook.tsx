@@ -33,11 +33,11 @@ export const PASSPORT_STAGE_VARS = {
 } as CSSProperties;
 
 function LeafFace({
-  side, isCover, isLiftedCover, darkMargin, isMoving, delay, castActive,
+  side, isCover, isLiftedCover, darkMargin, interactive, isMoving, delay, castActive,
   castRef, sheenRef, children,
 }: {
   side: "front" | "back"; isCover: boolean; isLiftedCover?: boolean; darkMargin?: boolean;
-  isMoving: boolean; delay: number; castActive: boolean;
+  interactive: boolean; isMoving: boolean; delay: number; castActive: boolean;
   castRef: (el: HTMLDivElement | null) => void; sheenRef: (el: HTMLDivElement | null) => void; children: ReactNode;
 }) {
   const isFront = side === "front";
@@ -45,10 +45,13 @@ function LeafFace({
   return (
     <div
       className="absolute"
+      inert={!interactive}
+      aria-hidden={!interactive}
       style={{
         inset: isCover ? "0" : isFront ? "4px 4px 4px 0" : "4px 0 4px 4px",
         borderRadius: isCover ? (isFront ? "3px 18px 18px 3px" : "18px 3px 3px 18px") : isFront ? "0 14px 14px 0" : "14px 0 0 14px",
         overflow: "hidden", contain: "layout style paint", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden",
+        pointerEvents: interactive ? "auto" : "none",
         transform: isFront ? "translateZ(0.4px)" : "rotateY(180deg) translateZ(0.4px)",
         boxShadow: isCover
           ? isLiftedCover
@@ -397,10 +400,10 @@ export function PassportBook({
                 className="absolute top-0 left-1/2 h-full w-1/2"
                 style={{ transformOrigin: "left center", transformStyle: "preserve-3d", overflow: "visible", zIndex: leafZ[leaf.index], transform: `translateZ(${zOff}px) rotateY(${angle}deg)`, transition: trans, willChange: isMoving || isDragging ? "transform" : "auto" }}
               >
-                <LeafFace side="front" isCover={leaf.isFrontCover} isLiftedCover={lifted} darkMargin={leaf.frontDarkMargin} isMoving={isMoving} delay={leafDelay[leaf.index]} castActive={castRight[leaf.index]} castRef={(el) => { frontCastRefs.current[leaf.index] = el; }} sheenRef={(el) => { frontSheenRefs.current[leaf.index] = el; }}>
+                <LeafFace side="front" isCover={leaf.isFrontCover} isLiftedCover={lifted} darkMargin={leaf.frontDarkMargin} interactive={leaf.index === state} isMoving={isMoving} delay={leafDelay[leaf.index]} castActive={castRight[leaf.index]} castRef={(el) => { frontCastRefs.current[leaf.index] = el; }} sheenRef={(el) => { frontSheenRefs.current[leaf.index] = el; }}>
                   {leaf.front}
                 </LeafFace>
-                <LeafFace side="back" isCover={leaf.isBackCover} isMoving={isMoving} delay={leafDelay[leaf.index]} castActive={castLeft[leaf.index]} castRef={(el) => { backCastRefs.current[leaf.index] = el; }} sheenRef={(el) => { backSheenRefs.current[leaf.index] = el; }}>
+                <LeafFace side="back" isCover={leaf.isBackCover} interactive={leaf.index === state - 1} isMoving={isMoving} delay={leafDelay[leaf.index]} castActive={castLeft[leaf.index]} castRef={(el) => { backCastRefs.current[leaf.index] = el; }} sheenRef={(el) => { backSheenRefs.current[leaf.index] = el; }}>
                   {leaf.back}
                 </LeafFace>
 
@@ -410,6 +413,8 @@ export function PassportBook({
 
                 {leaf.hasFlap && (
                   <div
+                    inert={!flapOpen}
+                    aria-hidden={!flapOpen}
                     className="absolute top-[4px] bottom-[4px]"
                     style={{
                       left: "calc(100% - 4px)", width: "56%", transformOrigin: "left center", transformStyle: "preserve-3d",
@@ -439,7 +444,7 @@ export function PassportBook({
 
 export function CompanionCardStage({ visible, data, onJump }: { visible: boolean; data: ResumeData; onJump: (s: PassportState) => void }) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-34 flex items-center justify-center overflow-hidden" style={PASSPORT_STAGE_VARS} aria-hidden={!visible}>
+    <div className="pointer-events-none fixed inset-0 z-34 flex items-center justify-center overflow-hidden" style={PASSPORT_STAGE_VARS} inert={!visible} aria-hidden={!visible}>
       <div className="relative" style={{ width: "calc(var(--page-w) * 2)", height: "var(--page-h)" }}>
         <div
           className={`absolute top-[6%] bottom-[6%] left-[53%] w-[45.5%] transition-all duration-650 ease-out ${visible ? "pointer-events-auto translate-x-0 scale-100 opacity-100" : "pointer-events-none translate-x-8 scale-[0.97] opacity-0"}`}

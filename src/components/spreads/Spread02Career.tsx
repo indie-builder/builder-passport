@@ -137,6 +137,9 @@ export function Spread02Flap({
   const select = (id: string | null) => { if (controlled) onSelectChapter(id); else setInternalId(id); };
   const active = currentId !== null ? data.career.chapters.find((c) => c.id === currentId) ?? null : null;
   const prevRef = useRef<string | null>(null);
+  const reprintTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => { if (reprintTimerRef.current !== null) window.clearTimeout(reprintTimerRef.current); }, []);
 
   useEffect(() => {
     const prev = prevRef.current; prevRef.current = currentId;
@@ -152,7 +155,8 @@ export function Spread02Flap({
 
   const reprint = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation(); playThermalReprint(); setRevealed(false);
-    window.setTimeout(() => setRevealed(true), 70);
+    if (reprintTimerRef.current !== null) window.clearTimeout(reprintTimerRef.current);
+    reprintTimerRef.current = window.setTimeout(() => { setRevealed(true); reprintTimerRef.current = null; }, 70);
   };
   const revCls = revealed ? "translate-y-0 opacity-100" : "-translate-y-2 opacity-0";
 
