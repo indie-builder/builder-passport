@@ -2,10 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/fonts.css";
 import "./styles/passport.css";
-import { initPassportTextures } from "./lib/textures";
 import App from "./App";
-
-initPassportTextures();
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {

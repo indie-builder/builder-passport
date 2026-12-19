@@ -8,9 +8,61 @@ import {
 } from "../../lib/sounds";
 import { clamp, hasScrollableAncestor, lerp, VISITOR_STAMP_ANGLES } from "../../lib/visuals";
 
-const LEAF_COUNT = 7, PAGE_H = 5.0, PAGE_W = PAGE_H * 0.715, INNER_W = PAGE_W - 0.06, INNER_H = PAGE_H - 0.12;
-const COVER_T = 0.048, LEAF_GAP = 0.07, MAX_REST_DOME = 0.024, FLAP_W = INNER_W * 0.56;
+const LEAF_COUNT = 7, PAGE_H = 5.0, PAGE_W = PAGE_H * 0.715, INNER_W = PAGE_W - 0.14, INNER_H = PAGE_H - 0.17;
+const COVER_T = 0.038, LEAF_GAP = 0.026, MAX_REST_DOME = 0.018, FLAP_W = INNER_W * 0.56;
+const COVER_R_SPINE = 0.04, COVER_R_OUTER = 0.24, INNER_R_SPINE = 0.02, INNER_R_OUTER = 0.2;
 const CAMERA_FOV = 32, WHEEL_MS = 560, REPRINT_MS = 620, FLAP_CLOSED = -Math.PI + 0.035;
+
+function createRoundedRectShape(w: number, h: number, rLeft: number, rRight: number): THREE.Shape {
+  const s = new THREE.Shape();
+  const hh = h * 0.5;
+  s.moveTo(rLeft, -hh);
+  s.lineTo(w - rRight, -hh);
+  s.quadraticCurveTo(w, -hh, w, -hh + rRight);
+  s.lineTo(w, hh - rRight);
+  s.quadraticCurveTo(w, hh, w - rRight, hh);
+  s.lineTo(rLeft, hh);
+  s.quadraticCurveTo(0, hh, 0, hh - rLeft);
+  s.lineTo(0, -hh + rLeft);
+  s.quadraticCurveTo(0, -hh, rLeft, -hh);
+  return s;
+}
+
+function createRoundedFaceGeometry(w: number, h: number, rLeft: number, rRight: number, isBack: boolean): THREE.ShapeGeometry {
+  const geo = new THREE.ShapeGeometry(createRoundedRectShape(w, h, rLeft, rRight), 12);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    uvs[i * 2] = isBack ? 1 - x / w : x / w;
+    uvs[i * 2 + 1] = (y + h * 0.5) / h;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  if (isBack) {
+    const idx = geo.getIndex();
+    if (idx) {
+      const arr = idx.array as Uint16Array | Uint32Array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const tmp = arr[i + 1];
+        arr[i + 1] = arr[i + 2];
+        arr[i + 2] = tmp;
+      }
+      idx.needsUpdate = true;
+    }
+    const nrm = geo.attributes.normal as THREE.BufferAttribute;
+    for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 0, -1);
+    nrm.needsUpdate = true;
+  }
+  return geo;
+}
+
+function createRoundedBoardGeometry(w: number, h: number, depth: number, rLeft: number, rRight: number): THREE.ExtrudeGeometry {
+  const geo = new THREE.ExtrudeGeometry(createRoundedRectShape(w, h, rLeft, rRight), {
+    depth, bevelEnabled: false, curveSegments: 12,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  return geo;
+}
 
 type EphemeronKind = "hello" | "mascot" | "postcard";
 type EphemeronRuntime = {
@@ -28,8 +80,14 @@ type LeafRuntime = {
   ephemeron?: EphemeronRuntime;
 };
 
-const getBookPose = (s: PassportState) =>
-  s === 0 ? { x: -PAGE_W * 0.5, zoom: 1.0 } : s === 2 ? { x: -PAGE_W * 0.25, zoom: 1.1 } : s === 7 ? { x: -PAGE_W * 0.045, zoom: 1.0 } : { x: 0, zoom: 1.0 };
+const getBookPose = (s: PassportState, isNarrow: boolean) =>
+  s === 0
+    ? { x: -PAGE_W * 0.5, zoom: 1.0 }
+    : s === 2
+      ? { x: -PAGE_W * 0.25, zoom: 1.1 }
+      : s === 7
+        ? (isNarrow ? { x: PAGE_W * 0.5, zoom: 1.06 } : { x: -PAGE_W * 0.045, zoom: 1.0 })
+        : { x: 0, zoom: 1.0 };
 
 function computeBaseCamZ(w: number, h: number): number {
   const aspect = Math.max(0.45, w / Math.max(1, h));
@@ -109,16 +167,108 @@ const dampSnap = (cur: number, tgt: number, k: number) => {
   return Math.abs(n - tgt) < 0.0008 ? tgt : n;
 };
 
+const CHAPTER_A11Y_LABELS = [
+  "00 封面", "01 个人档案", "02 十二年四段路", "03 工程方法",
+  "04 项目签证", "05 持续输入", "06 入口与戳记", "07 封底联络",
+] as const;
+
+function ThreeA11ySummary({ state, data }: { state: PassportState; data: ResumeData }) {
+  return (
+    <section className="sr-only" aria-label="护照当前页内容">
+      <p aria-live="polite">当前章节：{CHAPTER_A11Y_LABELS[state]}</p>
+      {state === 0 && (
+        <>
+          <h1>{data.identity.nameZh} {data.identity.nameEn} · Builder Passport</h1>
+          <p>{data.identity.title}。{data.identity.tagline}</p>
+        </>
+      )}
+      {state === 1 && (
+        <>
+          <h2>{data.identity.nameZh} · {data.identity.title}</h2>
+          <p>{data.identity.yearsCount}+ 年工程经验，{data.identity.companiesCount} 段履历（{data.identity.sinceYear}–{data.identity.currentYear}）。</p>
+          {data.identity.bioParagraphs.map((p) => <p key={p}>{p}</p>)}
+        </>
+      )}
+      {state === 2 && (
+        <>
+          <h2>十二年四段路</h2>
+          <ul>
+            {data.career.chapters.map((ch) => (
+              <li key={ch.id}>{ch.company}（{ch.period} · {ch.role}）：{ch.focus}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {state === 3 && (
+        <>
+          <h2>工程方法</h2>
+          <ul>
+            {data.engineering.pillars.map((p) => <li key={p.title}>{p.title}：{p.desc}</li>)}
+          </ul>
+        </>
+      )}
+      {state === 4 && (
+        <>
+          <h2>核心代表项目签证</h2>
+          <ul>
+            {data.visas.projects.map((p) => (
+              <li key={p.id}>
+                {p.name}（{p.org} · {p.period}）：{p.tagline}
+                {p.link && <> <a href={p.link.url} target="_blank" rel="noreferrer">{p.link.label}</a></>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {state === 5 && (
+        <>
+          <h2>持续输入与开源</h2>
+          <p>共归档 {data.signal.totalCurations} 条工程信号，精选 {data.signal.featuredNews} / {data.signal.totalNewsScanned} 条 AI 资讯。</p>
+          <ul>
+            {data.signal.featuredRepos.map((repo) => (
+              <li key={repo.name}><a href={repo.url} target="_blank" rel="noreferrer">{repo.name}</a></li>
+            ))}
+          </ul>
+        </>
+      )}
+      {state === 6 && (
+        <>
+          <h2>入口与戳记</h2>
+          <p>{data.links.nowNote}</p>
+          <ul>
+            {data.links.rows.map((r) => (
+              <li key={r.id}><a href={r.url} target="_blank" rel="noreferrer">{r.title}：{r.subtitle}</a></li>
+            ))}
+          </ul>
+        </>
+      )}
+      {state === 7 && (
+        <>
+          <h2>{data.contact.cardTitle}</h2>
+          <p><a href={data.contact.ctaUrl} target="_blank" rel="noreferrer">{data.contact.ctaLabel}</a></p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function ThreePassportBook({
-  state, data, onNext, onPrev, onJump,
-}: { state: PassportState; data: ResumeData; onNext: () => void; onPrev: () => void; onJump: (s: PassportState) => void }) {
+  state, data, onNext, onPrev, onJump, onContextLost,
+}: {
+  state: PassportState; data: ResumeData;
+  onNext: () => void; onPrev: () => void; onJump: (s: PassportState) => void;
+  onContextLost?: () => void;
+}) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef(state), onNextRef = useRef(onNext), onPrevRef = useRef(onPrev), onJumpRef = useRef(onJump);
-  stateRef.current = state; onNextRef.current = onNext; onPrevRef.current = onPrev; onJumpRef.current = onJump;
+  const stateRef = useRef(state), onNextRef = useRef(onNext), onPrevRef = useRef(onPrev), onJumpRef = useRef(onJump), onContextLostRef = useRef(onContextLost);
+  stateRef.current = state; onNextRef.current = onNext; onPrevRef.current = onPrev; onJumpRef.current = onJump; onContextLostRef.current = onContextLost;
   const pendingProjectRef = useRef<string | null>(null);
   const lastWheelRef = useRef(0);
+  const wakeRef = useRef<(() => void) | null>(null);
   const [cursorMode, setCursorMode] = useState<"default" | "grab" | "grabbing" | "pointer">("default");
+
+  useEffect(() => { wakeRef.current?.(); }, [state]);
 
   useEffect(() => {
     const host = canvasHostRef.current;
@@ -129,6 +279,7 @@ export function ThreePassportBook({
     rmMq.addEventListener("change", onRmChange);
 
     const w0 = Math.max(1, host.clientWidth || window.innerWidth), h0 = Math.max(1, host.clientHeight || window.innerHeight);
+    let isNarrow = w0 < 1024;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w0, h0, false);
@@ -140,16 +291,25 @@ export function ThreePassportBook({
     Object.assign(renderer.domElement.style, { width: "100%", height: "100%", display: "block", touchAction: "none" });
     host.appendChild(renderer.domElement);
 
+    let rafId = 0, lastTs = performance.now(), disposed = false;
+    let animateFn: ((now: number) => void) | null = null;
+    const wake = () => {
+      if (disposed || rafId !== 0 || !animateFn) return;
+      lastTs = performance.now();
+      rafId = window.requestAnimationFrame(animateFn);
+    };
+    wakeRef.current = wake;
+
     const leatherPbr = createLeatherPbrMaps();
     leatherPbr.normalMap.repeat.set(3, 4.2); leatherPbr.roughnessMap.repeat.set(3, 4.2);
     const goldPbr = createGoldSealPbrMaps();
     const paperRough = createPaperRoughnessMap();
-    const atlas = createPassportTextureAtlas(data, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+    const atlas = createPassportTextureAtlas(data, Math.min(8, renderer.capabilities.getMaxAnisotropy()), stateRef.current, wake);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(CAMERA_FOV, w0 / h0, 0.1, 60);
     let baseCamZ = computeBaseCamZ(w0, h0);
-    const initPose = getBookPose(stateRef.current);
+    const initPose = getBookPose(stateRef.current, isNarrow);
     camera.position.set(0, -0.05, baseCamZ * initPose.zoom);
     camera.lookAt(0, 0, 0);
 
@@ -173,7 +333,7 @@ export function ThreePassportBook({
     bookGroup.position.set(initPose.x, 0, 0); scene.add(bookGroup);
 
     const paperMat = (map: THREE.CanvasTexture) => {
-      const m = new THREE.MeshStandardMaterial({ map, roughnessMap: paperRough, roughness: 0.91, metalness: 0, side: THREE.FrontSide });
+      const m = new THREE.MeshStandardMaterial({ map, roughnessMap: paperRough, roughness: 0.91, metalness: 0, alphaTest: 0.5, side: THREE.FrontSide });
       mats.push(m); return m;
     };
     const leatherEdgeMat = new THREE.MeshStandardMaterial({ color: 0x2a3874, normalMap: leatherPbr.normalMap, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: leatherPbr.roughnessMap, roughness: 0.8, metalness: 0.08 });
@@ -200,11 +360,25 @@ export function ThreePassportBook({
       pivot.position.set(0, 0, turned ? i * LEAF_GAP : (LEAF_COUNT - 1 - i) * LEAF_GAP);
       pivot.rotation.y = a0; bookGroup.add(pivot);
       if (cfg.hard) {
-        const box = new THREE.BoxGeometry(PAGE_W, PAGE_H, COVER_T); box.translate(PAGE_W * 0.5, 0, 0); geos.push(box);
-        const mesh = new THREE.Mesh(box, [leatherEdgeMat, leatherEdgeMat, leatherEdgeMat, leatherEdgeMat, cfg.f, cfg.b]);
-        mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { kind: "leaf", leafIndex: i };
-        pivot.add(mesh); pickables.push(mesh);
-        leaves.push({ index: i, pivot, angle: a0, targetAngle: a0, openAmt: 0, peelAmt: 0, peelCornerY: 1, twistAmt: 0, lastA: a0, lastO: 0, lastP: 0, lastPY: 1, lastT: 0, isHardcover: true, frontMesh: mesh, backMesh: mesh });
+        const boardGeo = createRoundedBoardGeometry(PAGE_W, PAGE_H, COVER_T, COVER_R_SPINE, COVER_R_OUTER);
+        const fGeo = i === 0
+          ? createRoundedFaceGeometry(PAGE_W, PAGE_H, COVER_R_SPINE, COVER_R_OUTER, false)
+          : createRoundedFaceGeometry(INNER_W, INNER_H, INNER_R_SPINE, INNER_R_OUTER, false);
+        const bGeo = i === 6
+          ? createRoundedFaceGeometry(PAGE_W, PAGE_H, COVER_R_SPINE, COVER_R_OUTER, true)
+          : createRoundedFaceGeometry(INNER_W, INNER_H, INNER_R_SPINE, INNER_R_OUTER, true);
+        geos.push(boardGeo, fGeo, bGeo);
+        const board = new THREE.Mesh(boardGeo, leatherEdgeMat);
+        board.castShadow = board.receiveShadow = true;
+        const fm = new THREE.Mesh(fGeo, cfg.f), bm = new THREE.Mesh(bGeo, cfg.b);
+        fm.position.z = COVER_T * 0.5 + 0.002;
+        bm.position.z = -COVER_T * 0.5 - 0.002;
+        fm.castShadow = fm.receiveShadow = bm.castShadow = bm.receiveShadow = true;
+        fm.userData = { kind: i === 0 ? "leaf" : "leafFront", leafIndex: i };
+        bm.userData = { kind: i === 6 ? "leaf" : "leafBack", leafIndex: i };
+        pivot.add(board, fm, bm);
+        pickables.push(fm, bm);
+        leaves.push({ index: i, pivot, angle: a0, targetAngle: a0, openAmt: 0, peelAmt: 0, peelCornerY: 1, twistAmt: 0, lastA: a0, lastO: 0, lastP: 0, lastPY: 1, lastT: 0, isHardcover: true, frontMesh: fm, backMesh: bm });
       } else {
         const fP = makeSubdividedPlane(INNER_W, INNER_H, 28, 12, false, INNER_W * 0.5, 0, 0.003);
         const bP = makeSubdividedPlane(INNER_W, INNER_H, 28, 12, true, INNER_W * 0.5, 0, -0.003);
@@ -231,7 +405,7 @@ export function ThreePassportBook({
 
     // 5 Metallic Silver Saddle-Stitch Staples
     const staplesGroup = new THREE.Group();
-    staplesGroup.position.set(0, 0, LEAF_COUNT * LEAF_GAP + 0.03);
+    staplesGroup.position.set(0, 0, LEAF_COUNT * LEAF_GAP + 0.024);
     const stGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.24, 8);
     const stMat = new THREE.MeshStandardMaterial({ color: 0xe9edf3, metalness: 0.92, roughness: 0.2 });
     geos.push(stGeo); mats.push(stMat);
@@ -257,9 +431,9 @@ export function ThreePassportBook({
 
     // 3 Subdivided Peeking Ephemera
     const ephSpecs: [number, EphemeronKind, THREE.CanvasTexture, THREE.CanvasTexture, number, number, number, number, number, number, number, number][] = [
-      [1, "hello", atlas.ephemera.helloFront, atlas.ephemera.helloBack, PAGE_W * 0.37, (PAGE_W * 0.37) / 1.56, INNER_W * 0.89, -INNER_H * 0.34, (11 * Math.PI) / 180, 0.085, 0, 1],
-      [4, "mascot", atlas.ephemera.mascotFront, atlas.ephemera.mascotBack, PAGE_W * 0.26, PAGE_W * 0.26 * 1.15, INNER_W * 0.96, -INNER_H * 0.04, (-6 * Math.PI) / 180, 0.085, 0, -1],
-      [5, "postcard", atlas.ephemera.postcardFront, atlas.ephemera.postcardBack, PAGE_W * 0.31, (PAGE_W * 0.31) / 0.78, INNER_W * 0.79, INNER_H * 0.435, (3.5 * Math.PI) / 180, 0, 0.085, 1],
+      [1, "hello", atlas.ephemera.helloFront, atlas.ephemera.helloBack, PAGE_W * 0.355, (PAGE_W * 0.355) / 1.56, INNER_W * 0.905, -INNER_H * 0.34, (11 * Math.PI) / 180, 0.085, 0, 1],
+      [4, "mascot", atlas.ephemera.mascotFront, atlas.ephemera.mascotBack, PAGE_W * 0.248, PAGE_W * 0.248 * 1.15, INNER_W * 0.965, -INNER_H * 0.04, (-6 * Math.PI) / 180, 0.085, 0, -1],
+      [5, "postcard", atlas.ephemera.postcardFront, atlas.ephemera.postcardBack, PAGE_W * 0.285, (PAGE_W * 0.285) / 0.78, INNER_W * 0.76, INNER_H * 0.445, (3.5 * Math.PI) / 180, 0, 0.085, 1],
     ];
     for (const [li, kind, fTex, bTex, w, h, cx, cy, rz, ox, oy, wSign] of ephSpecs) {
       const fP = makeSubdividedPlane(w, h, 10, 4, false, cx, cy, 0, rz);
@@ -280,10 +454,11 @@ export function ThreePassportBook({
     // Per-spread interactive & animation state
     let portraitMode = 0, mrzVerified = false, selectedYear: number | null = null, shownYear: number | null = null, helloRole = 0;
     let activeChapter: string | null = null, reprintStart: number | null = null, lastReprintStep = -1;
-    let hoveredStack: number | null = null, activeProject: string | null = null, hoveredVisa: string | null = null, hoveredLayer: number | null = null;
+    let hoveredStack: number | null = null, activeMilestone: number | null = null, shownMilestone: number | null = null;
+    let activeProject: string | null = null, hoveredVisa: string | null = null, hoveredLayer: number | null = null;
     let shownLayer: number | null = null, shownVisaH: string | null = null, shownVisaA: string | null = null, shownVisaL: number | null = null;
     let selectedTopic: number | null = null, shownTopic: number | null = null, selectedBar: number | null = null, shownBar: number | null = null;
-    let hoveredLink: string | null = null, hoveredStamp = false;
+    let hoveredLink: string | null = null, hoveredStamp = false, hoveredStampClear = false;
     const visitorStamps: VisitorStamp[] = [];
     let mountDropZ = reducedMotion ? 0 : 0.6, peelLeaf = -1, peelY = 1, stampBounceZ = 0, stampBounceV = 0;
     let rippleTgt = 0, rippleStr = 0, rippleU = 0.5, rippleV = 0.5, lastRippleTs = 0, rippleCleared = true;
@@ -292,37 +467,50 @@ export function ThreePassportBook({
     const timers: Record<string, number | null> = { mrz: null, visa: null, flap: null, reprint: null };
     const clearT = (k: keyof typeof timers) => { if (timers[k] !== null) { window.clearTimeout(timers[k]!); timers[k] = null; } };
 
-    const triggerReprint = () => { reprintStart = performance.now(); lastReprintStep = -1; playThermalReprint(); };
+    const triggerReprint = () => { reprintStart = performance.now(); lastReprintStep = -1; playThermalReprint(); wake(); };
     const setHoveredEph = (k: EphemeronKind | null) => leaves.forEach((l) => { if (l.ephemeron) l.ephemeron.hTgt = l.ephemeron.kind === k ? 1 : 0; });
-    const setS01 = (i: number | null) => { if (shownYear !== i) { shownYear = i; atlas.redrawS01Right(i); } };
+    const setS01 = (i: number | null) => { if (shownYear !== i) { shownYear = i; atlas.redrawS01Right(i); wake(); } };
     const setS02 = (id: string | null, reprint = false) => {
       const changed = activeChapter !== id; activeChapter = id;
-      if (changed) { atlas.redrawS02Left(id); atlas.redrawS02Right(id); }
-      if (reprint) triggerReprint(); else if (changed) { reprintStart = null; atlas.redrawS02Flap(id, 1); }
+      if (changed) { atlas.redrawS02Left(id); atlas.redrawS02Right(id); wake(); }
+      if (reprint) triggerReprint(); else if (changed) { reprintStart = null; atlas.redrawS02Flap(id, 1); wake(); }
     };
-    const setS03 = (i: number | null) => { if (hoveredStack !== i) { hoveredStack = i; atlas.redrawS03Right(i); } };
+    const setS03 = (stack: number | null, ms: number | null = shownMilestone) => {
+      if (hoveredStack !== stack || shownMilestone !== ms) {
+        hoveredStack = stack;
+        if (shownMilestone !== ms) { shownMilestone = ms; atlas.redrawS03Left(ms); }
+        atlas.redrawS03Right(stack, ms);
+        wake();
+      }
+    };
     const setS04Vis = (h: string | null, a: string | null, l: number | null = hoveredLayer) => {
       if (shownVisaH === h && shownVisaA === a && shownVisaL === l) return;
-      shownVisaH = h; shownVisaA = a; shownVisaL = l; atlas.redrawS04Right(h, a, l);
+      shownVisaH = h; shownVisaA = a; shownVisaL = l; atlas.redrawS04Right(h, a, l); wake();
     };
     const setS04Layer = (i: number | null) => {
       hoveredLayer = i;
-      if (shownLayer !== i) { shownLayer = i; atlas.redrawS04Left(i); }
+      if (shownLayer !== i) { shownLayer = i; atlas.redrawS04Left(i); wake(); }
       setS04Vis(hoveredVisa, activeProject, i);
     };
     const setS04Active = (id: string | null, sfx = false) => {
       const prev = activeProject; activeProject = id; hoveredVisa = null; setS04Vis(null, id, hoveredLayer);
       if (sfx) { if (prev === null && id !== null) playCardSlide(true); else if (prev !== null && id === null) playCardSlide(false); else if (prev !== id) playMicroTick(); }
     };
-    const setS05Topic = (i: number | null) => { if (shownTopic !== i) { shownTopic = i; atlas.redrawS05Left(i); } };
-    const setS05Bar = (i: number | null) => { if (shownBar !== i) { shownBar = i; atlas.redrawS05Right(i); } };
-    const setS06Link = (id: string | null) => { if (hoveredLink !== id) { hoveredLink = id; atlas.redrawS06Left(id); } };
-    const setS06Stamp = (h: boolean) => { if (hoveredStamp !== h) { hoveredStamp = h; atlas.redrawS06Right(visitorStamps, h); } };
+    const setS05Topic = (i: number | null) => { if (shownTopic !== i) { shownTopic = i; atlas.redrawS05Left(i); wake(); } };
+    const setS05Bar = (i: number | null) => { if (shownBar !== i) { shownBar = i; atlas.redrawS05Right(i); wake(); } };
+    const setS06Link = (id: string | null) => { if (hoveredLink !== id) { hoveredLink = id; atlas.redrawS06Left(id); wake(); } };
+    const setS06Stamp = (h: boolean, hc = false) => {
+      if (hoveredStamp !== h || hoveredStampClear !== hc) {
+        hoveredStamp = h; hoveredStampClear = hc;
+        atlas.redrawS06Right(visitorStamps, h, hc);
+        wake();
+      }
+    };
 
     const clearHover = () => {
-      peelLeaf = -1; rippleTgt = 0; setHoveredEph(null); setS01(selectedYear); setS03(null); hoveredVisa = null;
+      peelLeaf = -1; rippleTgt = 0; setHoveredEph(null); setS01(selectedYear); setS03(null, activeMilestone); hoveredVisa = null;
       if (hoveredLayer !== null) setS04Layer(null); else setS04Vis(null, activeProject, null);
-      setS05Topic(selectedTopic); setS05Bar(selectedBar); setS06Link(null); if (hoveredStamp) setS06Stamp(false);
+      setS05Topic(selectedTopic); setS05Bar(selectedBar); setS06Link(null); if (hoveredStamp || hoveredStampClear) setS06Stamp(false, false);
     };
 
     const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -369,12 +557,20 @@ export function ThreePassportBook({
       setHoveredEph(null);
 
       if (uv) {
-        if (s === 1 && ud.kind === "leaf" && ud.leafIndex === 0) { peelLeaf = -1; setCursorMode(findUvHit(uv, atlas.hitRegions.s01Left) ? "pointer" : "grab"); return; }
+        if (s === 1 && ud.kind === "leafBack" && ud.leafIndex === 0) { peelLeaf = -1; setCursorMode(findUvHit(uv, atlas.hitRegions.s01Left) ? "pointer" : "grab"); return; }
         if (s === 1 && ud.kind === "leafFront" && ud.leafIndex === 1) { const h = findUvHit(uv, atlas.hitRegions.s01Right); setS01(h?.index ?? selectedYear); setHitCursor(h, ud, uv, s); return; }
         if (s === 2 && ud.kind === "flapBack" && flapPivot.visible && flapAngle < -1.2) { peelLeaf = -1; setCursorMode("pointer"); return; }
         if (s === 2 && ud.kind === "leafFront" && ud.leafIndex === 2) { peelLeaf = -1; setCursorMode(findUvHit(uv, atlas.hitRegions.s02Right) ? "pointer" : "grab"); return; }
         if (s === 2 && ud.kind === "flapFront" && flapPivot.visible && flapAngle > -0.6) { peelLeaf = -1; setCursorMode(findUvHit(uv, atlas.hitRegions.s02Flap) ? "pointer" : "default"); return; }
-        if (s === 3 && ud.kind === "leafFront" && ud.leafIndex === 3) { const h = findUvHit(uv, atlas.hitRegions.s03Right); setS03(h?.index ?? null); setHitCursor(h, ud, uv, s); return; }
+        if (s === 3 && ud.kind === "leafBack" && ud.leafIndex === 2) {
+          const h = findUvHit(uv, atlas.hitRegions.s03Left);
+          setS03(null, h?.index ?? activeMilestone); setHitCursor(h, ud, uv, s); return;
+        }
+        if (s === 3 && ud.kind === "leafFront" && ud.leafIndex === 3) {
+          const h = findUvHit(uv, atlas.hitRegions.s03Right);
+          setS03(h?.kind === "stack" ? (h.index ?? null) : null, h?.kind === "milestone" ? (h.index ?? null) : activeMilestone);
+          setHitCursor(h, ud, uv, s); return;
+        }
         if (s === 4 && ud.kind === "leafBack" && ud.leafIndex === 3) { const h = findUvHit(uv, atlas.hitRegions.s04Left); setS04Layer(h?.index ?? null); setHitCursor(h, ud, uv, s); return; }
         if (s === 4 && ud.kind === "leafFront" && ud.leafIndex === 4) {
           if (hoveredLayer !== null) setS04Layer(null);
@@ -390,8 +586,10 @@ export function ThreePassportBook({
           setS05Bar(bi); setS05Topic(bi !== null && bi < 5 ? bi : selectedTopic); setHitCursor(h, ud, uv, s); return;
         }
         if (s === 6 && ud.kind === "leafBack" && ud.leafIndex === 5) { const h = findUvHit(uv, atlas.hitRegions.s06Left); setS06Link(h?.id ?? null); setS06Stamp(false); setHitCursor(h, ud, uv, s); return; }
-        if (s === 6 && ud.kind === "leaf" && ud.leafIndex === 6) {
-          peelLeaf = -1; const h = findUvHit(uv, atlas.hitRegions.s06Right); setS06Stamp(Boolean(h)); setS06Link(null);
+        if (s === 6 && ud.kind === "leafFront" && ud.leafIndex === 6) {
+          peelLeaf = -1; const h = findUvHit(uv, atlas.hitRegions.s06Right);
+          setS06Stamp(Boolean(h && h.kind === "stamp-zone"), Boolean(h && h.kind === "stamp-clear"));
+          setS06Link(null);
           if (uv.x > 0.58 && uv.y < 0.34) foilInt = 2.4; setCursorMode(h ? "pointer" : "grab"); return;
         }
       }
@@ -412,7 +610,13 @@ export function ThreePassportBook({
           if (s === 4) setS04Active(activeProject === null ? (data.visas.projects[0]?.id ?? "agent-platform") : null, true); else onJumpRef.current(4);
         } else if (ud.ephemeron === "postcard") {
           const pe = leaves[5]?.ephemeron;
-          if (s === 5 && pe) { pe.fTgt = pe.fTgt > 0.5 ? 0 : 1; playCardSlide(pe.fTgt === 1); } else onJumpRef.current(5);
+          if (s === 5 && pe) {
+            if (pe.fTgt > 0.5 && first.uv && first.uv.x > 0.5 && first.uv.y < 0.45) {
+              window.open("https://default-coder.lovemyrmb.cn/", "_blank", "noopener,noreferrer");
+            } else {
+              pe.fTgt = pe.fTgt > 0.5 ? 0 : 1; playCardSlide(pe.fTgt === 1); wake();
+            }
+          } else onJumpRef.current(5);
         }
         return;
       }
@@ -420,12 +624,12 @@ export function ThreePassportBook({
       if (s === 7 && ud.kind === "leaf" && ud.leafIndex === 6) { onJumpRef.current(0); return; }
 
       if (uv) {
-        if (s === 1 && ud.kind === "leaf" && ud.leafIndex === 0) {
+        if (s === 1 && ud.kind === "leafBack" && ud.leafIndex === 0) {
           const h = findUvHit(uv, atlas.hitRegions.s01Left);
-          if (h?.kind === "portrait") { portraitMode = (portraitMode + 1) % 3; playShutterClick(); atlas.redrawS01Left(portraitMode, mrzVerified); return; }
+          if (h?.kind === "portrait") { portraitMode = (portraitMode + 1) % 3; playShutterClick(); atlas.redrawS01Left(portraitMode, mrzVerified); wake(); return; }
           if (h?.kind === "mrz") {
-            mrzVerified = true; playScanChime(); atlas.redrawS01Left(portraitMode, true); clearT("mrz");
-            timers.mrz = window.setTimeout(() => { mrzVerified = false; timers.mrz = null; atlas.redrawS01Left(portraitMode, false); }, 2600);
+            mrzVerified = true; playScanChime(); atlas.redrawS01Left(portraitMode, true); wake(); clearT("mrz");
+            timers.mrz = window.setTimeout(() => { mrzVerified = false; timers.mrz = null; atlas.redrawS01Left(portraitMode, false); wake(); }, 2600);
             return;
           }
         }
@@ -433,27 +637,36 @@ export function ThreePassportBook({
           const h = findUvHit(uv, atlas.hitRegions.s01Right);
           if (h?.index !== undefined) { playMicroTick(); selectedYear = selectedYear === h.index ? null : h.index; setS01(selectedYear); return; }
         }
-        if (s === 2 && ud.kind === "flapBack" && flapPivot.visible && flapAngle < -1.2) { clearT("flap"); flapTarget = 0; playGatefoldSwing(true); return; }
+        if (s === 2 && ud.kind === "flapBack" && flapPivot.visible && flapAngle < -1.2) { clearT("flap"); flapTarget = 0; playGatefoldSwing(true); wake(); return; }
         if (s === 2 && ud.kind === "leafFront" && ud.leafIndex === 2) {
           const h = findUvHit(uv, atlas.hitRegions.s02Right);
           if (h) {
             const nid = activeChapter === h.id ? null : h.id;
-            if (flapTarget < -0.5) { flapTarget = 0; playGatefoldSwing(true); }
+            if (flapTarget < -0.5) { flapTarget = 0; playGatefoldSwing(true); wake(); }
             if (nid === null) playMicroTick(); setS02(nid, nid !== null); return;
           }
         }
         if (s === 2 && ud.kind === "flapFront" && flapPivot.visible && flapAngle > -0.6) {
           const h = findUvHit(uv, atlas.hitRegions.s02Flap);
           if (h) {
-            if (h.kind === "flap-toggle") { flapTarget = FLAP_CLOSED; playGatefoldSwing(false); }
+            if (h.kind === "flap-toggle") { flapTarget = FLAP_CLOSED; playGatefoldSwing(false); wake(); }
             else if (h.kind === "flap-reprint") triggerReprint();
             else if (h.kind === "flap-back") { playMicroTick(); setS02(null, false); }
             else if (h.kind === "chapter") setS02(h.id, true);
             return;
           }
         }
+        if (s === 3 && ud.kind === "leafBack" && ud.leafIndex === 2) {
+          const h = findUvHit(uv, atlas.hitRegions.s03Left);
+          if (h?.kind === "milestone" && h.index !== undefined) {
+            playMicroTick(); activeMilestone = activeMilestone === h.index ? null : h.index; setS03(null, activeMilestone); return;
+          }
+        }
         if (s === 3 && ud.kind === "leafFront" && ud.leafIndex === 3) {
           const h = findUvHit(uv, atlas.hitRegions.s03Right);
+          if (h?.kind === "milestone" && h.index !== undefined) {
+            playMicroTick(); activeMilestone = activeMilestone === h.index ? null : h.index; setS03(null, activeMilestone); return;
+          }
           if (h?.projectId) { playMicroTick(); pendingProjectRef.current = h.projectId; onJumpRef.current(4); return; }
         }
         if (s === 4 && ud.kind === "leafBack" && ud.leafIndex === 3) {
@@ -486,29 +699,38 @@ export function ThreePassportBook({
           const h = findUvHit(uv, atlas.hitRegions.s06Left);
           if (h?.url) { playMicroTick(); window.open(h.url, "_blank", "noopener,noreferrer"); return; }
         }
-        if (s === 6 && ud.kind === "leaf" && ud.leafIndex === 6) {
-          if (findUvHit(uv, atlas.hitRegions.s06Right)) {
+        if (s === 6 && ud.kind === "leafFront" && ud.leafIndex === 6) {
+          const h = findUvHit(uv, atlas.hitRegions.s06Right);
+          if (h?.kind === "stamp-clear") {
+            visitorStamps.length = 0; hoveredStamp = false; hoveredStampClear = false;
+            atlas.redrawS06Right(visitorStamps, false, false); playMicroTick(); wake(); return;
+          }
+          if (h?.kind === "stamp-zone") {
             if (visitorStamps.length >= 8) visitorStamps.shift();
             const idx = visitorStamps.length;
             visitorStamps.push({ u: uv.x, v: uv.y, variant: idx % 4, angle: VISITOR_STAMP_ANGLES[idx % VISITOR_STAMP_ANGLES.length] });
-            hoveredStamp = false; atlas.redrawS06Right(visitorStamps, false); playStampThunk();
+            hoveredStamp = false; hoveredStampClear = false;
+            atlas.redrawS06Right(visitorStamps, false, false); playStampThunk();
             if (!reducedMotion) stampBounceV = -1.65;
+            wake();
             return;
           }
         }
         if (s >= 1 && s <= 6) {
-          if ((ud.kind === "leafFront" || (ud.kind === "leaf" && ud.leafIndex === 6)) && uv.x > 0.84 && s < 7) onNextRef.current();
-          else if ((ud.kind === "leafBack" || (ud.kind === "leaf" && ud.leafIndex === 0)) && uv.x < 0.16 && s > 0) onPrevRef.current();
+          if (ud.kind === "leafFront" && uv.x > 0.84 && s < 7) onNextRef.current();
+          else if (ud.kind === "leafBack" && uv.x < 0.16 && s > 0) onPrevRef.current();
         }
       }
     };
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
+      wake();
       const hit = pickHit(e.clientX, e.clientY);
       Object.assign(drag, { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, lt: performance.now(), vx: 0, av: clamp(hit?.uv ? hit.uv.y * 2 - 1 : ndc.y, -1, 1), dir: null, prog: 0, active: false });
     };
     const onMove = (e: PointerEvent) => {
+      wake();
       if (drag.id !== e.pointerId) { updateHover(e.clientX, e.clientY); return; }
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, now = performance.now();
       drag.vx = (e.clientX - drag.lx) / Math.max(1, now - drag.lt); drag.lx = e.clientX; drag.lt = now;
@@ -532,8 +754,9 @@ export function ThreePassportBook({
       if (!active || !dir) { handleClick(e.clientX, e.clientY); return; }
       setCursorMode("grab");
       if (prog >= 0.35 || (dir === "forward" ? -vx : vx) > 0.45) { if (dir === "forward") onNextRef.current(); else onPrevRef.current(); }
+      else if (prog > 0.08) playCardSlide(false);
     };
-    const onLeave = () => { if (!drag.active) { coverHover = false; foilInt = 1.4; clearHover(); setCursorMode("default"); } };
+    const onLeave = () => { if (!drag.active) { coverHover = false; foilInt = 1.4; clearHover(); setCursorMode("default"); wake(); } };
     const onWheel = (e: WheelEvent) => {
       if (hasScrollableAncestor(e.target, containerRef.current)) return;
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -550,35 +773,47 @@ export function ThreePassportBook({
       else if (activeChapter !== null) { e.preventDefault(); setS02(null, false); }
     };
 
+    const onContextLostEvent = (e: Event) => {
+      e.preventDefault();
+      if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; }
+      onContextLostRef.current?.();
+    };
+
     const dom = renderer.domElement;
     dom.addEventListener("pointerdown", onDown); dom.addEventListener("pointermove", onMove);
     dom.addEventListener("pointerup", onUp); dom.addEventListener("pointercancel", onUp);
     dom.addEventListener("pointerleave", onLeave); dom.addEventListener("wheel", onWheel, { passive: false });
+    dom.addEventListener("webglcontextlost", onContextLostEvent);
     window.addEventListener("keydown", onKey);
 
     const ro = new ResizeObserver((entries) => {
       const r = entries[0]?.contentRect; if (!r) return;
       const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+      isNarrow = w < 1024;
       camera.aspect = w / h; baseCamZ = computeBaseCamZ(w, h); camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false);
+      wake();
     });
     ro.observe(host);
 
-    let rafId = 0, lastTs = performance.now();
+    void document.fonts?.ready.then(() => { if (!disposed) atlas.redrawFonts(); });
+
     const animate = (now: number) => {
-      rafId = window.requestAnimationFrame(animate);
+      rafId = 0;
       const dt = clamp((now - lastTs) / 1000, 0.001, 0.05); lastTs = now;
       const s = stateRef.current;
 
       if (s !== lastSynced) {
+        atlas.ensureState(s);
         lastSynced = s; clearHover();
         if (s !== 1 && selectedYear !== null) { selectedYear = null; setS01(null); }
         if (s !== 2 && activeChapter !== null) setS02(null, false);
+        if (s !== 3 && activeMilestone !== null) { activeMilestone = null; setS03(null, null); }
         clearT("visa");
         if (s !== 4 && activeProject !== null) setS04Active(null, false);
         else if (s === 4 && pendingProjectRef.current) {
           const pid = pendingProjectRef.current; pendingProjectRef.current = null;
-          timers.visa = window.setTimeout(() => { setS04Active(pid, true); timers.visa = null; }, 360);
+          timers.visa = window.setTimeout(() => { setS04Active(pid, true); timers.visa = null; wake(); }, 360);
         }
         if (s !== 5) {
           if (leaves[5]?.ephemeron) leaves[5].ephemeron.fTgt = 0;
@@ -589,7 +824,7 @@ export function ThreePassportBook({
         if (s === 2) {
           flapPivot.visible = true; flapAngle = flapTarget = FLAP_CLOSED;
           timers.flap = window.setTimeout(() => {
-            flapTarget = 0; playGatefoldSwing(true); timers.flap = null;
+            flapTarget = 0; playGatefoldSwing(true); timers.flap = null; wake();
             if (!reducedMotion) timers.reprint = window.setTimeout(() => { triggerReprint(); timers.reprint = null; }, 220);
           }, 280);
         } else { reprintStart = null; flapTarget = FLAP_CLOSED; }
@@ -597,6 +832,7 @@ export function ThreePassportBook({
       }
 
       const damp = 1 - Math.exp(-10.5 * dt), fast = 1 - Math.exp(-14 * dt);
+      let active = drag.active || reprintStart !== null || goldSweepTs !== null;
 
       if (reprintStart !== null) {
         const p = Math.min(1, (now - reprintStart) / REPRINT_MS), step = Math.floor(p * 15);
@@ -609,24 +845,36 @@ export function ThreePassportBook({
       if (rippleStr < 0.008 && effRip === 0) {
         rippleStr = 0;
         if (!rippleCleared) { atlas.updateCoverRipple(rippleU, rippleV, 0); rippleCleared = true; }
-      } else if (rippleStr >= 0.008 && now - lastRippleTs >= 32) {
-        lastRippleTs = now; rippleCleared = false; atlas.updateCoverRipple(rippleU, rippleV, rippleStr);
+      } else {
+        active = true;
+        if (rippleStr >= 0.008 && now - lastRippleTs >= 32) {
+          lastRippleTs = now; rippleCleared = false; atlas.updateCoverRipple(rippleU, rippleV, rippleStr);
+        }
       }
 
       if (Math.abs(stampBounceZ) > 0.0004 || Math.abs(stampBounceV) > 0.004) {
         stampBounceV += (-240 * stampBounceZ - 18 * stampBounceV) * dt; stampBounceZ += stampBounceV * dt;
+        active = true;
       } else { stampBounceZ = stampBounceV = 0; }
 
       const pose = drag.active && drag.dir
-        ? { x: lerp(getBookPose(s).x, getBookPose(drag.tgt).x, drag.prog), zoom: lerp(getBookPose(s).zoom, getBookPose(drag.tgt).zoom, drag.prog) }
-        : getBookPose(s);
-      if (mountDropZ > 0.0005) mountDropZ = dampSnap(mountDropZ, 0, damp);
-      bookGroup.position.x = lerp(bookGroup.position.x, pose.x, damp);
+        ? { x: lerp(getBookPose(s, isNarrow).x, getBookPose(drag.tgt, isNarrow).x, drag.prog), zoom: lerp(getBookPose(s, isNarrow).zoom, getBookPose(drag.tgt, isNarrow).zoom, drag.prog) }
+        : getBookPose(s, isNarrow);
+      if (mountDropZ > 0.0005) { mountDropZ = dampSnap(mountDropZ, 0, damp); active = true; }
+      else mountDropZ = 0;
+      const nx = dampSnap(bookGroup.position.x, pose.x, damp);
+      if (nx !== pose.x) active = true;
+      bookGroup.position.x = nx;
       bookGroup.position.z = mountDropZ + stampBounceZ;
 
-      camera.position.x = lerp(camera.position.x, reducedMotion ? 0 : ndc.x * 0.14, damp);
-      camera.position.y = lerp(camera.position.y, reducedMotion ? -0.05 : -0.05 + ndc.y * 0.1, damp);
-      camera.position.z = lerp(camera.position.z, baseCamZ * pose.zoom, damp);
+      const cxT = reducedMotion ? 0 : ndc.x * 0.14;
+      const cyT = reducedMotion ? -0.05 : -0.05 + ndc.y * 0.1;
+      const czT = baseCamZ * pose.zoom;
+      const ncx = dampSnap(camera.position.x, cxT, damp);
+      const ncy = dampSnap(camera.position.y, cyT, damp);
+      const ncz = dampSnap(camera.position.z, czT, damp);
+      if (ncx !== cxT || ncy !== cyT || ncz !== czT) active = true;
+      camera.position.set(ncx, ncy, ncz);
       camera.lookAt(0, 0, 0);
 
       let lx = foilX, ly = foilY, li = foilInt;
@@ -635,11 +883,17 @@ export function ThreePassportBook({
         if (st >= 1) goldSweepTs = null;
         else { lx = lerp(0.4, 3.6, st); ly = -1.5; li = 1.6 + Math.sin(st * Math.PI) * 1.5; }
       }
-      foilLight.position.x = lerp(foilLight.position.x, lx, damp);
-      foilLight.position.y = lerp(foilLight.position.y, ly, damp);
-      foilLight.intensity = lerp(foilLight.intensity, li, damp);
+      const nlx = dampSnap(foilLight.position.x, lx, damp);
+      const nly = dampSnap(foilLight.position.y, ly, damp);
+      const nli = dampSnap(foilLight.intensity, li, damp);
+      if (nlx !== lx || nly !== ly || nli !== li) active = true;
+      foilLight.position.x = nlx;
+      foilLight.position.y = nly;
+      foilLight.intensity = nli;
 
-      flapAngle = lerp(flapAngle, flapTarget, damp); flapPivot.rotation.y = flapAngle;
+      const nfa = dampSnap(flapAngle, flapTarget, damp);
+      if (nfa !== flapTarget) active = true;
+      flapAngle = nfa; flapPivot.rotation.y = flapAngle;
       if (s !== 2 && Math.abs(flapAngle - FLAP_CLOSED) < 0.08) flapPivot.visible = false;
 
       let moving = false;
@@ -648,27 +902,35 @@ export function ThreePassportBook({
         if (dragged) {
           l.targetAngle = drag.dir === "forward" ? -Math.PI * drag.prog : -Math.PI + Math.PI * drag.prog;
           l.angle = lerp(l.angle, l.targetAngle, 0.55);
+          active = true;
         } else {
           l.targetAngle = i === 0 && s === 0 && !drag.active && coverHover ? (-8 * Math.PI) / 180 : i < s ? -Math.PI : 0;
           l.angle = dampSnap(l.angle, l.targetAngle, fast);
+          if (l.angle !== l.targetAngle) active = true;
         }
         const p = clamp(-l.angle / Math.PI, 0, 1);
         if (p > 0.02 && p < 0.98) moving = true;
-        l.pivot.position.z = lerp((LEAF_COUNT - 1 - i) * LEAF_GAP, i * LEAF_GAP, p) + Math.sin(p * Math.PI) * 0.075;
+        l.pivot.position.z = lerp((LEAF_COUNT - 1 - i) * LEAF_GAP, i * LEAF_GAP, p) + Math.sin(p * Math.PI) * 0.055;
         l.pivot.rotation.y = l.angle;
 
         const tgtO = isTopLeaf(i, s) && !(i === 2 && s === 2 && flapAngle < -0.15) ? 1 : 0;
         l.openAmt = dampSnap(l.openAmt, tgtO, fast);
+        if (l.openAmt !== tgtO) active = true;
         const tgtP = !drag.active && peelLeaf === i && !reducedMotion ? 1 : 0;
         if (tgtP > 0) l.peelCornerY = lerp(l.peelCornerY, peelY, fast);
         l.peelAmt = dampSnap(l.peelAmt, tgtP, fast);
-        l.twistAmt = dampSnap(l.twistAmt, dragged ? drag.av : 0, fast);
+        if (l.peelAmt !== tgtP) active = true;
+        const tgtT = dragged ? drag.av : 0;
+        l.twistAmt = dampSnap(l.twistAmt, tgtT, fast);
+        if (l.twistAmt !== tgtT) active = true;
 
         let ephDirty = false;
         if (l.ephemeron) {
           const e = l.ephemeron;
-          e.hAmt = dampSnap(e.hAmt, reducedMotion ? 0 : e.hTgt, fast);
+          const ht = reducedMotion ? 0 : e.hTgt;
+          e.hAmt = dampSnap(e.hAmt, ht, fast);
           e.fAmt = reducedMotion ? e.fTgt : dampSnap(e.fAmt, e.fTgt, damp);
+          if (e.hAmt !== ht || e.fAmt !== e.fTgt) active = true;
           ephDirty = Math.abs(e.hAmt - e.hLast) > 0.0006 || Math.abs(e.fAmt - e.fLast) > 0.0006;
         }
         const geoDirty = !l.isHardcover && l.fBx && l.fBy && l.bBx && l.bBy && (
@@ -690,17 +952,22 @@ export function ThreePassportBook({
       }
       staplesGroup.visible = s >= 1 && s <= 6 && !moving && !drag.active;
       renderer.render(scene, camera);
+      if (active && !disposed) rafId = window.requestAnimationFrame(animate);
     };
-    rafId = window.requestAnimationFrame(animate);
+    animateFn = animate;
+    wake();
 
     return () => {
+      disposed = true;
+      wakeRef.current = null;
       rmMq.removeEventListener("change", onRmChange);
-      window.cancelAnimationFrame(rafId);
+      if (rafId) window.cancelAnimationFrame(rafId);
       Object.keys(timers).forEach((k) => clearT(k as keyof typeof timers));
       ro.disconnect();
       dom.removeEventListener("pointerdown", onDown); dom.removeEventListener("pointermove", onMove);
       dom.removeEventListener("pointerup", onUp); dom.removeEventListener("pointercancel", onUp);
       dom.removeEventListener("pointerleave", onLeave); dom.removeEventListener("wheel", onWheel);
+      dom.removeEventListener("webglcontextlost", onContextLostEvent);
       window.removeEventListener("keydown", onKey);
       atlas.dispose(); leatherPbr.dispose(); goldPbr.dispose(); paperRough.dispose();
       geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose());
@@ -713,6 +980,7 @@ export function ThreePassportBook({
   return (
     <div ref={containerRef} className="fixed inset-0 z-15 overflow-hidden select-none">
       <div ref={canvasHostRef} className={`h-full w-full ${cursorCls}`} />
+      <ThreeA11ySummary state={state} data={data} />
     </div>
   );
 }

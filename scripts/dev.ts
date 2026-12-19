@@ -2,18 +2,18 @@ import { resolve } from "node:path";
 import indexHtml from "../index.html";
 import { SELF_HOSTED_FONTS } from "./fonts";
 
-const port = Number(process.env.PORT ?? 5173);
-const ogCoverPath = resolve(process.cwd(), "public/og-cover.png");
+const port = Number(Bun.env.PORT ?? 5173);
+const ogCoverPath = resolve(process.cwd(), "public/og-cover.jpg");
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port,
   routes: {
     "/": indexHtml,
-    "/og-cover.png": () =>
+    "/og-cover.jpg": () =>
       new Response(Bun.file(ogCoverPath), {
         headers: {
-          "Content-Type": "image/png",
+          "Content-Type": "image/jpeg",
           "Cache-Control": "public, max-age=3600",
         },
       }),
@@ -29,6 +29,7 @@ const server = Bun.serve({
         },
       });
     },
+    "/*": indexHtml,
   },
   development: {
     hmr: true,

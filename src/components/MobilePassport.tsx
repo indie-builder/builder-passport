@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { PassportState, ResumeData } from "../data/resume";
+import { initPassportTextures } from "../lib/textures";
 import { clamp } from "../lib/visuals";
 import { FrontCover } from "./spreads/FrontCover";
 import { Spread01Left, Spread01Right } from "./spreads/Spread01Identity";
@@ -26,15 +27,18 @@ const MOBILE_CARDS: readonly MobileCard[] = [
 
 export function MobilePassport({ state, data, onStateChange }: { state: PassportState; data: ResumeData; onStateChange: (s: PassportState) => void }) {
   const [cardIdx, setCardIdx] = useState(() => Math.max(0, MOBILE_CARDS.findIndex((c) => c.chapter === state)));
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const card = MOBILE_CARDS[cardIdx] ?? MOBILE_CARDS[0];
 
+  useEffect(() => { initPassportTextures(); }, []);
+
   useEffect(() => {
     if (MOBILE_CARDS[cardIdx]?.chapter !== state) {
       const target = MOBILE_CARDS.findIndex((c) => c.chapter === state);
-      if (target >= 0) setCardIdx(target);
+      if (target >= 0) { setSlideDir(target >= cardIdx ? 1 : -1); setCardIdx(target); }
     }
   }, [state, cardIdx]);
 
@@ -43,11 +47,25 @@ export function MobilePassport({ state, data, onStateChange }: { state: Passport
     if (card.id !== "04-visas") setActiveProjectId(null);
   }, [card.id]);
 
-  const goTo = (nextIdx: number) => {
+  const goTo = useCallback((nextIdx: number) => {
     const idx = clamp(nextIdx, 0, MOBILE_CARDS.length - 1);
-    setCardIdx(idx);
+    setCardIdx((prev) => { setSlideDir(idx >= prev ? 1 : -1); return idx; });
     if (MOBILE_CARDS[idx].chapter !== state) onStateChange(MOBILE_CARDS[idx].chapter);
-  };
+  }, [state, onStateChange]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      if (el instanceof HTMLElement && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); goTo(cardIdx + 1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); goTo(cardIdx - 1); }
+      else if (e.key === "Home") { e.preventDefault(); goTo(0); }
+      else if (e.key === "End") { e.preventDefault(); goTo(MOBILE_CARDS.length - 1); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cardIdx, goTo]);
+
   const jumpChapter = (chapter: PassportState) => {
     const idx = MOBILE_CARDS.findIndex((c) => c.chapter === chapter);
     if (idx >= 0) goTo(idx);
@@ -90,12 +108,12 @@ export function MobilePassport({ state, data, onStateChange }: { state: Passport
       <div className="flex w-full flex-1 items-center justify-center">
         <div
           key={card.id}
-          className={`relative h-[min(70dvh,590px)] w-[min(90vw,calc(min(70dvh,590px)*0.715))] overflow-hidden transition-all duration-300 ${
+          className={`mobile-card-enter relative h-[min(70dvh,590px)] w-[min(90vw,calc(min(70dvh,590px)*0.715))] overflow-hidden ${
             card.kind === "cover" ? "rounded-[18px] shadow-[0_18px_42px_rgba(10,22,16,0.44)]"
               : card.kind === "sand" ? "rounded-[14px] shadow-[0_18px_40px_rgba(10,22,16,0.34)]"
                 : "rounded-[16px] p-[3.5px] shadow-[0_18px_42px_rgba(10,22,16,0.42)]"
           }`}
-          style={isInner ? { background: "linear-gradient(135deg, #324285 0%, #243065 100%)" } : undefined}
+          style={{ "--card-dir": slideDir, ...(isInner ? { background: "linear-gradient(135deg, #324285 0%, #243065 100%)" } : {}) } as CSSProperties}
         >
           <div className={`relative h-full w-full overflow-hidden ${isInner ? "rounded-[13px]" : ""}`}>{renderCard(card.id)}</div>
         </div>
@@ -128,3 +146,5 @@ export function MobilePassport({ state, data, onStateChange }: { state: Passport
     </div>
   );
 }
+
+export default MobilePassport;

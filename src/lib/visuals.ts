@@ -3,6 +3,11 @@ import type { LinkRow, ProjectDossier, ResumeData, TopicSlice, YearStamp } from 
 
 export type RevealStyle = CSSProperties & { "--d"?: string };
 
+export const PASSPORT_STAGE_VARS = {
+  "--page-h": "clamp(460px, min(76vh, 45.5vw), 760px)",
+  "--page-w": "calc(var(--page-h) * 0.715)",
+} as CSSProperties;
+
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -94,6 +99,12 @@ export const EMBLEM_GRID = [
   "2222.............2222....", "2222.............2222....", "2222.............2222....",
   "22221..1221......2222....", "12222112222......2222....", ".2222222222......2222....",
   ".1222222221......2222....", "..12222221.......1221....",
+] as const;
+
+// Shared bespoke CY blind-deboss monogram paths (96x96 viewBox) for CSS & WebGL back covers
+export const CY_MONOGRAM_PATHS = [
+  "M44 38.5 C41.6 33.8 36.8 31 30.8 31 C22.2 31 16 38.2 16 48 C16 57.8 22.2 65 30.8 65 C36.8 65 41.6 62.2 44 57.5 L37.2 54.1 C35.9 56.6 33.6 58 30.8 58 C26.1 58 23.4 54.1 23.4 48 C23.4 41.9 26.1 38 30.8 38 C33.6 38 35.9 39.4 37.2 41.9 Z",
+  "M49 32 L57.4 32 L64.5 45.2 L71.6 32 L80 32 L68.4 51.8 L68.4 64 L60.6 64 L60.6 51.8 Z",
 ] as const;
 
 export const DOT_GLYPHS: Record<string, readonly string[]> = {

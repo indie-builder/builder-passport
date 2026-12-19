@@ -1,24 +1,50 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { resumeData, type PassportState } from "./data/resume";
 import { CuttingMat, type MatTheme } from "./components/CuttingMat";
 import { CanopyShadows } from "./components/CanopyShadows";
 import { FloatingChrome, type EngineMode } from "./components/FloatingChrome";
-import { CompanionCardStage, PassportBook } from "./components/PassportBook";
-import { MobilePassport } from "./components/MobilePassport";
 import { PrintResume } from "./components/PrintResume";
 import {
   isSoundEnabled, playCoverFlip, playMicroTick, playPaperFlip, setSoundEnabled as persistSound,
 } from "./lib/sounds";
 
 const ThreePassportBook = lazy(() => import("./components/three/ThreePassportBook"));
+const PassportBook = lazy(() => import("./components/PassportBook"));
+const MobilePassport = lazy(() => import("./components/MobilePassport"));
+const CompanionCardStage = lazy(() =>
+  import("./components/spreads/BackCoverCard").then((m) => ({ default: m.CompanionCardStage })),
+);
+
 const HASHES = ["cover", "identity", "career", "projects", "visas", "signal", "links", "contact"] as const;
 const MAT_ORDER: readonly MatTheme[] = ["classic", "pine", "graphite"];
 const MAT_BG: Record<MatTheme, string> = { classic: "#4B8158", pine: "#314D3F", graphite: "#2D3236" };
 const FLIPPED_KEY = "passport-flipped-once";
+const ENGINE_KEY = "passport-engine-mode";
 
 function readStateFromHash(): PassportState {
   const idx = HASHES.indexOf(window.location.hash.replace(/^#/, "").trim().toLowerCase() as (typeof HASHES)[number]);
   return (idx >= 0 ? idx : 0) as PassportState;
+}
+
+function readExplicitEngine(): EngineMode | null {
+  const q = new URLSearchParams(window.location.search).get("engine")?.trim().toLowerCase();
+  if (q === "css" || q === "three") return q;
+  const s = window.localStorage.getItem(ENGINE_KEY)?.trim().toLowerCase();
+  return s === "css" || s === "three" ? s : null;
+}
+
+function canUseWebGL2(): boolean {
+  if (typeof document === "undefined" || typeof WebGL2RenderingContext === "undefined") return false;
+  return document.createElement("canvas").getContext("webgl2") !== null;
+}
+
+const WEBGL2_SUPPORTED = canUseWebGL2();
+
+class ThreeErrorBoundary extends Component<{ onFallback: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onFallback(); }
+  render() { return this.state.failed ? null : this.props.children; }
 }
 
 function useUrlSyncedPref<T extends string>(
@@ -42,11 +68,18 @@ function useUrlSyncedPref<T extends string>(
   return [val, setSynced];
 }
 
+const LoadingLabel = ({ text }: { text: string }) => (
+  <div className="fixed inset-0 z-15 flex items-center justify-center" aria-live="polite">
+    <span className="font-mono-mrz text-[11px] tracking-[0.18em] text-[#EAF4EC]/70 uppercase">{text}</span>
+  </div>
+);
+
 export default function App() {
   const [state, setState] = useState<PassportState>(readStateFromHash);
   const prevStateRef = useRef<PassportState>(state);
   const [matTheme, setMatTheme] = useUrlSyncedPref<MatTheme>("mat", "passport-mat-theme", MAT_ORDER, "classic");
-  const [engineMode, setEngineMode] = useUrlSyncedPref<EngineMode>("engine", "passport-engine-mode", ["css", "three"], "css");
+  const [explicitEngine, setExplicitEngine] = useState<EngineMode | null>(readExplicitEngine);
+  const [webglFallback, setWebglFallback] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(isSoundEnabled);
   const [hasFlippedOnce, setHasFlippedOnce] = useState(() => window.localStorage.getItem(FLIPPED_KEY) === "1");
   const [isDesktop, setIsDesktop] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 1024px)").matches);
@@ -57,6 +90,26 @@ export default function App() {
     setIsDesktop(mq.matches);
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const autoEngine: EngineMode = isDesktop && WEBGL2_SUPPORTED ? "three" : "css";
+  const engineMode: EngineMode = !WEBGL2_SUPPORTED || webglFallback ? "css" : (explicitEngine ?? autoEngine);
+  const useThree = engineMode === "three";
+  const showSide = isDesktop || useThree;
+
+  const setEngineMode = useCallback((next: EngineMode) => {
+    playMicroTick();
+    if (next === "three" && WEBGL2_SUPPORTED) setWebglFallback(false);
+    setExplicitEngine(next);
+    window.localStorage.setItem(ENGINE_KEY, next);
+    const url = new URL(window.location.href);
+    if (next === autoEngine) url.searchParams.delete("engine");
+    else url.searchParams.set("engine", next);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [autoEngine]);
+
+  const handleWebglFallback = useCallback(() => {
+    setWebglFallback(true);
   }, []);
 
   useEffect(() => {
@@ -102,6 +155,7 @@ export default function App() {
         if (k === "v") { e.preventDefault(); toggleEngine(); return; }
         if (k === "s") { e.preventDefault(); handleToggleSound(); return; }
       }
+      if (!showSide) return;
       if (e.key === "ArrowRight") { e.preventDefault(); handleNext(); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); handlePrev(); }
       else if (e.key === "Home") { e.preventDefault(); setState(0); }
@@ -109,26 +163,36 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handleNext, handlePrev, cycleMat, toggleEngine, handleToggleSound]);
-
-  const useThree = engineMode === "three";
-  const showSide = isDesktop || useThree;
+  }, [showSide, handleNext, handlePrev, cycleMat, toggleEngine, handleToggleSound]);
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden print:h-auto print:w-auto print:overflow-visible print:bg-white" style={{ backgroundColor: MAT_BG[matTheme] }}>
+    <main
+      className="relative h-dvh w-screen overflow-hidden bg-[var(--mat-bg)] print:h-auto print:w-auto print:overflow-visible print:bg-white"
+      style={{ "--mat-bg": MAT_BG[matTheme] } as CSSProperties}
+    >
       <div className="print:hidden">
         <CuttingMat theme={matTheme} />
         {useThree ? (
-          <Suspense fallback={<div className="fixed inset-0 z-15 flex items-center justify-center" aria-live="polite"><span className="font-mono-mrz text-[11px] tracking-[0.18em] text-[#EAF4EC]/70 uppercase">LOADING 3D PASSPORT...</span></div>}>
-            <ThreePassportBook state={state} data={resumeData} onNext={handleNext} onPrev={handlePrev} onJump={handleJump} />
-          </Suspense>
+          <ThreeErrorBoundary onFallback={handleWebglFallback}>
+            <Suspense fallback={<LoadingLabel text="LOADING 3D PASSPORT..." />}>
+              <ThreePassportBook state={state} data={resumeData} onNext={handleNext} onPrev={handlePrev} onJump={handleJump} onContextLost={handleWebglFallback} />
+            </Suspense>
+          </ThreeErrorBoundary>
         ) : isDesktop ? (
-          <PassportBook state={state} data={resumeData} onNext={handleNext} onPrev={handlePrev} onJump={handleJump} />
+          <Suspense fallback={<LoadingLabel text="LOADING PASSPORT..." />}>
+            <PassportBook state={state} data={resumeData} onNext={handleNext} onPrev={handlePrev} onJump={handleJump} />
+          </Suspense>
         ) : (
-          <MobilePassport state={state} data={resumeData} onStateChange={handleJump} />
+          <Suspense fallback={<LoadingLabel text="LOADING PASSPORT..." />}>
+            <MobilePassport state={state} data={resumeData} onStateChange={handleJump} />
+          </Suspense>
         )}
         <CanopyShadows theme={matTheme} />
-        {isDesktop && <CompanionCardStage visible={state === 7} data={resumeData} onJump={handleJump} />}
+        {showSide && state === 7 && (
+          <Suspense fallback={null}>
+            <CompanionCardStage visible data={resumeData} onJump={handleJump} />
+          </Suspense>
+        )}
         <FloatingChrome
           state={state} canPrev={showSide && state > 0} canNext={showSide && state < 7}
           matTheme={matTheme} onSelectMatTheme={setMatTheme}

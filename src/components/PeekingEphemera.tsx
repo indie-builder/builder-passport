@@ -17,7 +17,7 @@ export const HelloSticker = memo(function HelloSticker({ isActivePage, onJump }:
   const onBack = (e: MouseEvent) => { e.stopPropagation(); playMicroTick(); onJump(); };
 
   return (
-    <div className="pointer-events-none absolute select-none" style={{ bottom: "6.5%", right: "-7.8%", width: "37.5%", aspectRatio: "1.56 / 1", transform: "rotate(-11deg)", transformStyle: "preserve-3d" }}>
+    <div className="pointer-events-none absolute select-none" style={{ bottom: "6.5%", right: "-6.4%", width: "35.5%", aspectRatio: "1.56 / 1", transform: "rotate(-11deg)", transformStyle: "preserve-3d" }}>
       <button
         type="button" data-interactive="true" onClick={onFront}
         aria-label={isActivePage ? "切换身份标签" : "跳转到第 01 章 个人档案"} title={isActivePage ? "点击切换身份标签" : "跳转：01 个人档案"}
@@ -62,7 +62,7 @@ function MascotSilhouette({ fill, strokeWidth, transform, opacity }: { fill: str
 export const MascotSticker = memo(function MascotSticker({ isActivePage, onJump }: EphemeronProps) {
   const onClick = (e: MouseEvent) => { e.stopPropagation(); playMicroTick(); onJump(); };
   return (
-    <div className="pointer-events-none absolute select-none" style={{ top: "43.5%", right: "-8.2%", width: "26.5%", aspectRatio: "1 / 1.15", transform: "rotate(6deg)", transformStyle: "preserve-3d" }}>
+    <div className="pointer-events-none absolute select-none" style={{ top: "43.5%", right: "-6.8%", width: "24.8%", aspectRatio: "1 / 1.15", transform: "rotate(6deg)", transformStyle: "preserve-3d" }}>
       <button
         type="button" data-interactive="true" onClick={onClick}
         aria-label={isActivePage ? "抽出首个项目签证附页" : "跳转到第 04 章 项目签证"} title={isActivePage ? "点击抽出项目签证附页" : "跳转：04 项目签证"}
@@ -125,7 +125,7 @@ export const ArchivePostcard = memo(function ArchivePostcard({ isActivePage, onJ
   };
 
   return (
-    <div className="pointer-events-none absolute select-none" style={{ top: "-6.2%", right: "5.2%", width: "31%", aspectRatio: "0.78 / 1", transform: "rotate(-3.5deg)", transformStyle: "preserve-3d" }}>
+    <div className="pointer-events-none absolute select-none" style={{ top: "-5.0%", right: "8.8%", width: "28.5%", aspectRatio: "0.78 / 1", transform: "rotate(-3.5deg)", transformStyle: "preserve-3d" }}>
       <div
         className="relative h-full w-full"
         style={{ transformStyle: "preserve-3d", transform: flipped ? "translateZ(6px) rotateY(180deg)" : "translateZ(0px) rotateY(0deg)", transition: "transform 520ms cubic-bezier(0.22, 1, 0.36, 1)" }}

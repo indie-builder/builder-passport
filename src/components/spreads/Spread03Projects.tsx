@@ -69,7 +69,7 @@ export function Spread03Left({
 
         <div className="my-auto flex flex-col gap-[clamp(10px,2vh,22px)] py-1.5">
           <div>
-            <div className="leading-[0.86] font-extralight tracking-[-0.03em] text-[#4C5BE5]" style={{ fontFamily: "'Helvetica Neue', 'Noto Sans SC', sans-serif", fontSize: "clamp(3rem, 5.4vw, 4.9rem)" }}>{engineering.flagshipCount}</div>
+            <div className="font-sans-cn leading-[0.86] font-extralight tracking-[-0.03em] text-[#4C5BE5]" style={{ fontSize: "clamp(3rem, 5.4vw, 4.9rem)" }}>{engineering.flagshipCount}</div>
             <p className="font-editorial mt-1.5 leading-[1.2] text-[#171717]" style={{ fontSize: "clamp(1rem, 1.55vw, 1.42rem)" }}>flagship systems shipped.</p>
           </div>
           <div>
