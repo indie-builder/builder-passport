@@ -2,11 +2,12 @@ import { resolve } from "node:path";
 import indexHtml from "../index.html";
 import { SELF_HOSTED_FONTS } from "./fonts";
 
+const hostname = Bun.env.HOST ?? "127.0.0.1";
 const port = Number(Bun.env.PORT ?? 5173);
 const ogCoverPath = resolve(process.cwd(), "public/og-cover.jpg");
 
 const server = Bun.serve({
-  hostname: "127.0.0.1",
+  hostname,
   port,
   routes: {
     "/": indexHtml,
@@ -37,4 +38,9 @@ const server = Bun.serve({
   },
 });
 
-console.log(`Builder Passport dev server running at ${server.url}`);
+const publicUrl = Bun.env.PORTLESS_URL;
+console.log(
+  publicUrl
+    ? `Builder Passport dev server running at ${publicUrl} (upstream ${server.url})`
+    : `Builder Passport dev server running at ${server.url}`,
+);

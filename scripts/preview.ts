@@ -1,10 +1,11 @@
 import { resolve, sep } from "node:path";
 
 const distDir = resolve(process.cwd(), "dist");
+const hostname = Bun.env.HOST ?? "127.0.0.1";
 const port = Number(Bun.env.PORT ?? 4173);
 
 const server = Bun.serve({
-  hostname: "127.0.0.1",
+  hostname,
   port,
   async fetch(req) {
     const url = new URL(req.url);
@@ -38,4 +39,9 @@ const server = Bun.serve({
   },
 });
 
-console.log(`Builder Passport preview server running at ${server.url}`);
+const publicUrl = Bun.env.PORTLESS_URL;
+console.log(
+  publicUrl
+    ? `Builder Passport preview server running at ${publicUrl} (upstream ${server.url})`
+    : `Builder Passport preview server running at ${server.url}`,
+);

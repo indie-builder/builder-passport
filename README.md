@@ -49,6 +49,7 @@
 | `lucide-react` | `1.94.0` | 极简线性图标 |
 | `@fontsource/*` | `5.3.1` | 本地自托管 `Oswald` / `Newsreader` / `JetBrains Mono` / `Caveat` WOFF2 |
 | `oxlint` | `1.98.0` | 零警告静态代码检查 |
+| `portless` | `0.19.0` | 本地 `.localhost` HTTPS 稳定域名代理 |
 
 ## 本地运行与构建 · Development & Deployment
 
@@ -58,8 +59,11 @@
 # 安装依赖
 bun install
 
-# 启动本地开发服务（默认 http://127.0.0.1:5173，支持 HMR）
+# 启动本地开发服务（通过 portless 访问 https://builder-passport.localhost，支持 HMR）
 bun run dev
+
+# 若需跳过代理直接监听端口（默认 http://127.0.0.1:5173）
+PORTLESS=0 bun run dev
 
 # 全量校验：TypeScript 7 类型检查 + oxlint 零警告检查 + bun test
 bun run check
@@ -67,7 +71,7 @@ bun run check
 # 生产构建（输出纯静态站点至 ./dist，自动拆分 Three.js 懒加载 chunk）
 bun run build
 
-# 本地预览生产构建产物（默认 http://127.0.0.1:4173）
+# 本地预览生产构建产物（通过 portless 访问 https://builder-passport-preview.localhost）
 bun run preview
 ```
 
