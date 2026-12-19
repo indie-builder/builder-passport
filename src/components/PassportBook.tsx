@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PassportState, ResumeData } from "../data/resume";
 import { FrontCover } from "./spreads/FrontCover";
 import { Spread01Left, Spread01Right } from "./spreads/Spread01Identity";
@@ -7,11 +7,12 @@ import { Spread03Left, Spread03Right } from "./spreads/Spread03Projects";
 import { Spread04Left, Spread04Right } from "./spreads/Spread04Visas";
 import { Spread05Left, Spread05Right } from "./spreads/Spread05Curation";
 import { Spread06Left, Spread06Right } from "./spreads/Spread06Links";
-import { BackCover, CompanionCard } from "./spreads/BackCoverCard";
+import { BackCover } from "./spreads/BackCoverCard";
 import { ArchivePostcard, HelloSticker, MascotSticker } from "./PeekingEphemera";
 import { PerforatedMarginMark, SaddleStitchStaples } from "./BookDecorations";
 import { playCardSlide, playGatefoldSwing } from "../lib/sounds";
-import { clamp, hasScrollableAncestor, lerp } from "../lib/visuals";
+import { initPassportTextures } from "../lib/textures";
+import { clamp, hasScrollableAncestor, lerp, PASSPORT_STAGE_VARS } from "../lib/visuals";
 
 const LEAF_COUNT = 7, FLIP_MS = 740, STAGGER_MS = 55, WHEEL_MS = 560;
 const INTERACTIVE_SEL = 'button, a, input, textarea, select, [role="button"], [data-interactive="true"]';
@@ -26,11 +27,6 @@ type DragSession = {
   pageW: number; direction: "forward" | "backward" | null; leafIdx: number; targetState: PassportState;
   progress: number; active: boolean; rafId: number | null; pendingDx: number;
 };
-
-export const PASSPORT_STAGE_VARS = {
-  "--page-h": "clamp(460px, min(76vh, 45.5vw), 760px)",
-  "--page-w": "calc(var(--page-h) * 0.715)",
-} as CSSProperties;
 
 function LeafFace({
   side, isCover, isLiftedCover, darkMargin, interactive, isMoving, delay, castActive,
@@ -136,6 +132,7 @@ export function PassportBook({
   const [syncedTopicIdx, setSyncedTopicIdx] = useState<number | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
 
+  useEffect(() => { initPassportTextures(); }, []);
   useEffect(() => { if (state !== 0) setCoverCornerLift(false); }, [state]);
 
   useEffect(() => {
@@ -442,17 +439,4 @@ export function PassportBook({
   );
 }
 
-export function CompanionCardStage({ visible, data, onJump }: { visible: boolean; data: ResumeData; onJump: (s: PassportState) => void }) {
-  return (
-    <div className="pointer-events-none fixed inset-0 z-34 flex items-center justify-center overflow-hidden" style={PASSPORT_STAGE_VARS} inert={!visible} aria-hidden={!visible}>
-      <div className="relative" style={{ width: "calc(var(--page-w) * 2)", height: "var(--page-h)" }}>
-        <div
-          className={`absolute top-[6%] bottom-[6%] left-[53%] w-[45.5%] transition-all duration-650 ease-out ${visible ? "pointer-events-auto translate-x-0 scale-100 opacity-100" : "pointer-events-none translate-x-8 scale-[0.97] opacity-0"}`}
-          style={{ transitionDelay: visible ? "180ms" : "0ms" }}
-        >
-          <CompanionCard data={data} isActive={visible} onJump={onJump} />
-        </div>
-      </div>
-    </div>
-  );
-}
+export default PassportBook;

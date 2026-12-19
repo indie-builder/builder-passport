@@ -138,11 +138,13 @@ export function CuttingMat({ theme = "classic" }: { theme?: MatTheme }) {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", MAT_PALETTES[theme].bodyBg);
 
     let rafId = 0;
+    let cancelled = false;
     const render = () => { rafId = 0; drawCuttingMat(canvas, grainRef, theme); };
     render();
+    void document.fonts?.ready.then(() => { if (!cancelled) render(); });
     const onResize = () => { if (rafId) cancelAnimationFrame(rafId); rafId = requestAnimationFrame(render); };
     window.addEventListener("resize", onResize);
-    return () => { window.removeEventListener("resize", onResize); if (rafId) cancelAnimationFrame(rafId); };
+    return () => { cancelled = true; window.removeEventListener("resize", onResize); if (rafId) cancelAnimationFrame(rafId); };
   }, [theme]);
 
   return <canvas ref={canvasRef} aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none select-none" />;

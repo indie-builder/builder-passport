@@ -37,32 +37,24 @@ export function Spread05Left({
       </div>
 
       <div className="relative z-10 mt-[2%]">
-        <p className="font-editorial mb-1 text-white/85" style={{ fontSize: "clamp(0.76rem, 3.1cqi, 1.04rem)", lineHeight: 1.25 }}>Your focus sparked on</p>
+        <p className="font-editorial mb-1 text-white/85" style={{ fontSize: "clamp(0.76rem, 3.1cqi, 1.04rem)", lineHeight: 1.25 }}>Signal concentrated in</p>
         <h2 className="font-editorial font-normal tracking-[-0.02em]" style={{ fontSize: "clamp(1.95rem, 11.2cqi, 3.75rem)", lineHeight: 1.0 }}>
           <span className="block text-white">{data.signal.headlineTop}</span>
           <span className="block text-[#F1D262]">{data.signal.headlineAccent}</span>
         </h2>
-        <div className="mt-[4%] flex justify-center">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="text-white/90">
-            <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8.5 8.5 0 1 0 10 10Z" fill="currentColor" />
-          </svg>
-        </div>
       </div>
 
       <div className="relative z-10 my-[1%] flex flex-1 items-center justify-center">
-        <svg viewBox="0 0 260 212" className="h-auto w-full max-w-[92%] overflow-visible" role="img" aria-label="技术信号主题分布雷达环">
-          <g transform="translate(22, 102)" stroke="rgba(255,255,255,0.58)" strokeWidth="1.2" fill="none">
-            <path d="M-10 4 H10 M-5 4 A5 5 0 0 1 5 4 M0 -5 V-2 M-7 -2 L-5 0 M7 -2 L5 0" />
+        <svg viewBox="0 0 260 212" className="h-auto w-full max-w-[92%] overflow-visible" role="img" aria-label="技术信号主题分布罗盘环">
+          <g stroke="rgba(255,255,255,0.55)" strokeWidth="1.15" fill="none">
+            <line x1="130" y1="8" x2="130" y2="17" /><line x1="130" y1="187" x2="130" y2="196" />
+            <line x1="36" y1="102" x2="45" y2="102" /><line x1="215" y1="102" x2="224" y2="102" />
           </g>
-          <g transform="translate(238, 102)" stroke="rgba(255,255,255,0.58)" strokeWidth="1.2" fill="none">
-            <path d="M-10 4 H10 M-5 4 A5 5 0 0 1 5 4 M0 -6 V-3 M-2.5 8 L0 5.5 L2.5 8" />
-          </g>
-          <g transform="translate(130, 198)" stroke="rgba(255,255,255,0.55)" strokeWidth="1.15" fill="none">
-            <circle cx="0" cy="0" r="3.2" fill="rgba(255,255,255,0.45)" />
-            {[0, 45, 90, 135, 180, 225, 270, 315].map((d) => {
-              const r = (d * Math.PI) / 180;
-              return <line key={d} x1={(Math.cos(r) * 5.2).toFixed(1)} y1={(Math.sin(r) * 5.2).toFixed(1)} x2={(Math.cos(r) * 7.8).toFixed(1)} y2={(Math.sin(r) * 7.8).toFixed(1)} />;
-            })}
+          <g fill="rgba(255,255,255,0.62)" fontSize="6.6" fontFamily="'JetBrains Mono', monospace" textAnchor="middle" letterSpacing="0.08em">
+            <text x="130" y="5">0°</text>
+            <text x="130" y="206">180°</text>
+            <text x="20" y="104.5">270°</text>
+            <text x="241" y="104.5">90°</text>
           </g>
 
           <g onMouseLeave={() => hover(null)}>
@@ -83,29 +75,32 @@ export function Spread05Left({
           <text x="130" y="91" textAnchor="middle" fill="rgba(255,255,255,0.88)" fontSize="8.2" fontFamily="'JetBrains Mono', 'Noto Sans SC', monospace" letterSpacing="0.12em">
             {(activeSlice ? activeSlice.label : data.signal.peakLabel).toUpperCase()}
           </text>
-          <text x="130" y="112" textAnchor="middle" fill="#F1D262" fontSize="20" fontWeight="800" fontFamily="'Anton', 'Oswald', sans-serif" letterSpacing="0.02em">
+          <text x="130" y="112" textAnchor="middle" fill="#F1D262" fontSize="20" fontWeight="800" fontFamily="'Oswald', sans-serif" letterSpacing="0.02em">
             {activeSlice ? `${covPct(activeSlice.value, data.signal.totalCurations)}%` : data.signal.peakValue}
           </text>
-          <text x="130" y="124" textAnchor="middle" fill="rgba(255,255,255,0.68)" fontSize="6.8" fontFamily="'JetBrains Mono', 'Noto Sans SC', monospace">
-            {activeSlice ? `${activeSlice.value.toLocaleString()} / ${data.signal.totalCurations.toLocaleString()} 篇` : `占 ${data.signal.totalCurations.toLocaleString()} 篇策展`}
+          <text x="130" y="124" textAnchor="middle" fill="rgba(255,255,255,0.7)" fontSize="6.4" fontFamily="'JetBrains Mono', 'Noto Sans SC', monospace">
+            {activeSlice ? `${activeSlice.value.toLocaleString()} / ${data.signal.totalCurations.toLocaleString()} 篇` : `占 ${data.signal.totalCurations.toLocaleString()} 篇（多标签）`}
           </text>
         </svg>
       </div>
 
-      <div className="relative z-10 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 pt-1">
-        {slices.map((s, idx) => (
-          <button
-            key={s.label} type="button"
-            onMouseEnter={() => hover(idx)} onMouseLeave={() => hover(null)} onFocus={() => hover(idx)} onBlur={() => hover(null)}
-            onClick={(e) => { e.stopPropagation(); toggle(idx); }}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-0.5 text-left transition-colors ${isActive ? "reveal-rise" : ""}`}
-            style={{ backgroundColor: activeIdx === idx ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.06)", "--d": `${220 + idx * 55}ms` } as RevealStyle}
-          >
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: idx === 0 ? "#F1D262" : s.color || (idx === 1 ? "#C7CEFF" : "rgba(255,255,255,0.5)") }} />
-            <span className="text-white/92" style={{ fontSize: "clamp(0.52rem, 1.9cqi, 0.66rem)" }}>{s.label}</span>
-            <span className="font-mono-mrz font-semibold text-[#F1D262]" style={{ fontSize: "clamp(0.5rem, 1.85cqi, 0.64rem)" }}>{covPct(s.value, data.signal.totalCurations)}%</span>
-          </button>
-        ))}
+      <div className="relative z-10 flex flex-col items-center gap-1.5 pt-1">
+        <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+          {slices.map((s, idx) => (
+            <button
+              key={s.label} type="button"
+              onMouseEnter={() => hover(idx)} onMouseLeave={() => hover(null)} onFocus={() => hover(idx)} onBlur={() => hover(null)}
+              onClick={(e) => { e.stopPropagation(); toggle(idx); }}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-0.5 text-left transition-colors ${isActive ? "reveal-rise" : ""}`}
+              style={{ backgroundColor: activeIdx === idx ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.06)", "--d": `${220 + idx * 55}ms` } as RevealStyle}
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: idx === 0 ? "#F1D262" : s.color || (idx === 1 ? "#C7CEFF" : "rgba(255,255,255,0.5)") }} />
+              <span className="text-white/92" style={{ fontSize: "clamp(0.52rem, 1.9cqi, 0.66rem)" }}>{s.label}</span>
+              <span className="font-mono-mrz font-semibold text-[#F1D262]" style={{ fontSize: "clamp(0.5rem, 1.85cqi, 0.64rem)" }}>{covPct(s.value, data.signal.totalCurations)}%</span>
+            </button>
+          ))}
+        </div>
+        <span className="font-mono-mrz tracking-[0.12em] text-white/55 uppercase" style={{ fontSize: "clamp(0.42rem, 1.55cqi, 0.54rem)" }}>MULTI-TAG COVERAGE · 标签可重叠</span>
       </div>
     </div>
   );
@@ -176,7 +171,7 @@ export function Spread05Right({
                 onClick={(e) => { e.stopPropagation(); toggle(idx); }}
                 className="group relative flex h-[clamp(64px,20cqi,114px)] w-full cursor-pointer flex-col focus-visible:outline-none"
               >
-                <span className="font-mono-mrz pointer-events-none mb-1 block shrink-0 text-center leading-none font-semibold text-[#4C5BE5] transition-opacity duration-150" style={{ fontSize: "clamp(0.46rem, 1.6cqi, 0.58rem)", opacity: isHov ? 1 : 0 }}>{bar.count}</span>
+                <span className="font-mono-mrz pointer-events-none mb-1 block shrink-0 text-center leading-none font-semibold transition-opacity duration-150" style={{ fontSize: "clamp(0.46rem, 1.6cqi, 0.58rem)", color: isHov || idx === peakIdx ? "#4C5BE5" : "#4E4C44", opacity: isHov ? 1 : 0.65 }}>{bar.count}</span>
                 <span className="flex min-h-0 w-full flex-1 items-end">
                   <span className={`block w-full transition-colors duration-200 ${isActive ? "reveal-bar" : ""}`} style={{ height: `${Math.max(16, Math.round(ratio * 100))}%`, backgroundColor: bg, "--d": `${120 + idx * 45}ms` } as RevealStyle} />
                 </span>

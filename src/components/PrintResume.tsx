@@ -77,7 +77,9 @@ export function PrintResume({ data }: { data: ResumeData }) {
                   <h3 className="text-[13px] font-bold text-[#14171A]">{ch.company}</h3>
                   <span className="text-[11.5px] font-semibold text-[#B84340]">{ch.role}</span>
                 </div>
-                <span className="font-mono-mrz shrink-0 text-[10px] text-[#5B6066]">{ch.period} · {ch.duration}</span>
+                <span className="font-mono-mrz shrink-0 text-[10px] text-[#5B6066]">
+                  {ch.period.includes(ch.duration) ? ch.period : `${ch.period} · ${ch.duration}`}
+                </span>
               </div>
               <p className="mt-0.5 text-[11px] leading-[1.5] text-[#3F454C]">{ch.focus}</p>
               <BulletList items={ch.highlights} cls="text-[11px] leading-[1.52]" />

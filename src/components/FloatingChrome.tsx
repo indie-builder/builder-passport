@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Link2, Printer, Volume2, VolumeX } from "lucide-react";
 import type { PassportState } from "../data/resume";
 import type { MatTheme } from "./CuttingMat";
+import { playMicroTick } from "../lib/sounds";
 
 export type EngineMode = "css" | "three";
 
@@ -60,6 +61,17 @@ export function FloatingChrome({
   onPrev, onNext, onJump, onSelectMatTheme, onSelectEngineMode, onToggleSound,
 }: FloatingChromeProps) {
   const [hoveredChapter, setHoveredChapter] = useState<PassportState | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current); }, []);
+  const handleShare = () => {
+    playMicroTick();
+    void navigator.clipboard?.writeText(window.location.href).catch(() => {});
+    setCopied(true);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => { setCopied(false); copyTimerRef.current = null; }, 1800);
+  };
+  const handlePrint = () => { playMicroTick(); window.print(); };
   const activeSwatch = MAT_SWATCHES.find((s) => s.id === matTheme) ?? MAT_SWATCHES[0];
   const displayChapter = CHAPTER_TICKS[hoveredChapter ?? state] ?? CHAPTER_TICKS[0];
 
@@ -68,16 +80,16 @@ export function FloatingChrome({
       {state > 0 && (
         <button
           type="button" onClick={() => onJump(0)} aria-label="返回封面" title="返回封面（Home）" style={{ zIndex: 40 }}
-          className="group fixed top-4 left-4 lg:top-[24px] lg:left-[6%] flex cursor-pointer items-center gap-1.5 border-b border-[#EAF4EC]/25 pb-1 font-mono-mrz text-[10px] font-medium uppercase tracking-[0.18em] text-[#EAF4EC]/68 transition-colors duration-200 select-none hover:border-[#F4FAF5]/70 hover:text-[#F4FAF5] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F4FAF5]/85"
+          className="group fixed top-4 left-4 lg:top-[12px] lg:left-[6%] flex cursor-pointer items-center gap-1.5 border-b border-[#EAF4EC]/25 pb-1 font-mono-mrz text-[10px] font-medium uppercase tracking-[0.18em] text-[#EAF4EC]/68 transition-colors duration-200 select-none hover:border-[#F4FAF5]/70 hover:text-[#F4FAF5] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F4FAF5]/85"
         >
           <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" strokeWidth={1.75} />
           <span>COVER</span>
-          <span aria-hidden="true" className="text-[#EAF4EC]/32">·</span>
-          <span className="text-[#EAF4EC]/48 transition-colors duration-200 group-hover:text-[#F4FAF5]/85">{String(state).padStart(2, "0")} / 07</span>
+          <span aria-hidden="true" className="hidden text-[#EAF4EC]/32 sm:inline">·</span>
+          <span className="hidden text-[#EAF4EC]/48 transition-colors duration-200 group-hover:text-[#F4FAF5]/85 sm:inline">{String(state).padStart(2, "0")} / 07</span>
         </button>
       )}
 
-      <nav aria-label="护照章节标尺" style={{ zIndex: 40 }} onMouseLeave={() => setHoveredChapter(null)} className="group/chapters fixed top-[24px] right-[6%] hidden items-center gap-2.5 select-none lg:flex">
+      <nav aria-label="护照章节标尺" style={{ zIndex: 40 }} onMouseLeave={() => setHoveredChapter(null)} className="group/chapters fixed top-[12px] right-[6%] hidden items-center gap-2.5 select-none lg:flex">
         <span className="font-mono-mrz text-[10px] font-medium tracking-[0.14em] text-[#EAF4EC]/55 transition-colors duration-150 group-hover/chapters:text-[#F4FAF5]/85">
           {displayChapter.label}
         </span>
@@ -98,7 +110,25 @@ export function FloatingChrome({
         </div>
       </nav>
 
-      <div style={{ zIndex: 40 }} className="fixed top-4 right-4 lg:top-auto lg:bottom-[26px] lg:right-[6%] flex items-center gap-2 sm:gap-3 select-none">
+      <div style={{ zIndex: 40 }} className="fixed top-4 right-4 lg:top-auto lg:bottom-[10px] lg:right-[6%] flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 select-none">
+        <button
+          type="button" onClick={handleShare} aria-label="复制当前页链接" title="复制当前页链接"
+          className="flex cursor-pointer items-center gap-1 font-mono-mrz text-[10px] font-medium uppercase tracking-[0.14em] text-[#EAF4EC]/68 transition-colors duration-150 hover:text-[#F4FAF5] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F2F7F3]/85"
+        >
+          {copied ? <Check className="h-3.5 w-3.5 text-[#93DFC3]" strokeWidth={2} /> : <Link2 className="h-3.5 w-3.5" strokeWidth={1.8} />}
+          <span className="hidden lg:inline">{copied ? "COPIED" : "SHARE"}</span>
+        </button>
+
+        <button
+          type="button" onClick={handlePrint} aria-label="导出或打印 PDF 简历" title="导出 PDF（Cmd+P）"
+          className="flex cursor-pointer items-center gap-1 font-mono-mrz text-[10px] font-medium uppercase tracking-[0.14em] text-[#EAF4EC]/68 transition-colors duration-150 hover:text-[#F4FAF5] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F2F7F3]/85"
+        >
+          <Printer className="h-3.5 w-3.5" strokeWidth={1.8} />
+          <span className="hidden lg:inline">PDF</span>
+        </button>
+
+        <span aria-hidden="true" className="h-2.5 w-px bg-[#EAF4EC]/25" />
+
         {onToggleSound && (
           <>
             <button
@@ -106,14 +136,14 @@ export function FloatingChrome({
               className={`group/sfx flex cursor-pointer items-center gap-1 font-mono-mrz text-[10px] font-medium uppercase tracking-[0.14em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#F2F7F3]/85 ${soundEnabled ? "text-[#EAF4EC]/75 hover:text-[#F4FAF5]" : "text-[#EAF4EC]/38 hover:text-[#EAF4EC]/75"}`}
             >
               {soundEnabled ? <Volume2 className="h-3.5 w-3.5" strokeWidth={1.85} /> : <VolumeX className="h-3.5 w-3.5" strokeWidth={1.85} />}
-              <span className={`hidden sm:inline ${soundEnabled ? "" : "line-through"}`}>SFX</span>
+              <span className={`hidden lg:inline ${soundEnabled ? "" : "line-through"}`}>SFX</span>
             </button>
             <span aria-hidden="true" className="h-2.5 w-px bg-[#EAF4EC]/25" />
           </>
         )}
 
         <div role="group" aria-label="切换渲染引擎" className="group/engine flex items-center gap-1.5">
-          <span className="hidden sm:inline font-mono-mrz text-[10px] font-medium uppercase tracking-[0.16em] text-[#EAF4EC]/50 transition-colors duration-150 group-hover/engine:text-[#EAF4EC]/80">ENGINE</span>
+          <span className="hidden lg:inline font-mono-mrz text-[10px] font-medium uppercase tracking-[0.16em] text-[#EAF4EC]/50 transition-colors duration-150 group-hover/engine:text-[#EAF4EC]/80">ENGINE</span>
           <div className="flex items-center gap-1 font-mono-mrz text-[10px] font-medium uppercase tracking-[0.14em]">
             {ENGINE_OPTIONS.map((opt, idx) => {
               const active = opt.id === engineMode;
@@ -134,8 +164,8 @@ export function FloatingChrome({
 
         <span aria-hidden="true" className="h-2.5 w-px bg-[#EAF4EC]/25" />
 
-        <div role="group" aria-label="切换切割垫桌面材质" className="group/mat flex items-center gap-1.5 sm:gap-2">
-          <span className="font-mono-mrz text-[10px] font-medium uppercase tracking-[0.16em] text-[#EAF4EC]/55 transition-colors duration-150 group-hover/mat:text-[#EAF4EC]/85">MAT · {activeSwatch.code}</span>
+        <div role="group" aria-label="切换切割垫桌面材质" className="group/mat flex items-center gap-1 sm:gap-2">
+          <span className="hidden lg:inline font-mono-mrz text-[10px] font-medium uppercase tracking-[0.16em] text-[#EAF4EC]/55 transition-colors duration-150 group-hover/mat:text-[#EAF4EC]/85">MAT · {activeSwatch.code}</span>
           <div className="flex items-center gap-1">
             {MAT_SWATCHES.map((s) => {
               const active = s.id === matTheme;
@@ -164,7 +194,7 @@ export function FloatingChrome({
 
       <div
         aria-hidden={!showGestureHint} style={{ zIndex: 40 }}
-        className={`pointer-events-none fixed bottom-[26px] left-1/2 hidden -translate-x-1/2 items-center font-mono-mrz text-[10px] tracking-[0.2em] text-[#EAF4EC]/52 transition-opacity duration-500 select-none lg:flex ${showGestureHint ? "opacity-100" : "opacity-0"}`}
+        className={`pointer-events-none fixed bottom-[14px] left-1/2 hidden -translate-x-1/2 items-center font-mono-mrz text-[10px] tracking-[0.2em] text-[#EAF4EC]/52 transition-opacity duration-500 select-none lg:flex ${showGestureHint ? "opacity-100" : "opacity-0"}`}
       >
         拖拽书角 · 滚轮 · ← → 翻阅
       </div>

@@ -80,7 +80,7 @@ export function Spread02Right({
       <div className="pt-[10%]">
         <div className="border-t border-[#1B1917]/65 pt-[5%]">
           <div className="flex items-end justify-between gap-2">
-            <span className="leading-[0.86] font-extralight tracking-[-0.03em] text-[#1B1917]" style={{ fontFamily: "'Helvetica Neue', 'Noto Sans SC', sans-serif", fontSize: "clamp(2.6rem, 4.6vw, 4.1rem)" }}>{data.career.totalCompanies}</span>
+            <span className="font-sans-cn leading-[0.86] font-extralight tracking-[-0.03em] text-[#1B1917]" style={{ fontSize: "clamp(2.6rem, 4.6vw, 4.1rem)" }}>{data.career.totalCompanies}</span>
             <span className="font-editorial pb-1 text-[clamp(12px,1.1vw,15.5px)] font-medium text-[#1B1917]">chapters</span>
           </div>
         </div>

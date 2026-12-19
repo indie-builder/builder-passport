@@ -1,22 +1,31 @@
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import type { PassportState, ResumeData } from "../../data/resume";
 import { playCardSlide, playMicroTick } from "../../lib/sounds";
-import { prefersReducedMotion, type RevealStyle } from "../../lib/visuals";
+import { CY_MONOGRAM_PATHS, PASSPORT_STAGE_VARS, prefersReducedMotion, type RevealStyle } from "../../lib/visuals";
 
 const MAGNETIC_R = 42, COLS = 27, ROWS = 13;
 
-function halftoneRadius(col: number, row: number): number {
-  const dx = Math.abs(col - 13);
-  if (row === 2 && col === 13) return 2.9;
-  const bow = row >= 1 && row <= 2 && ((col >= 9 && col <= 12 && !(row === 1 && col === 9)) || (col >= 14 && col <= 17 && !(row === 1 && col === 17)));
-  if (bow) return (col === 10 || col === 16) && row === 2 ? 1.5 : 2.65;
-  if (row >= 3 && row <= 4 && dx <= 6 && col !== 13) return 2.9;
-  if (row >= 6 && row <= 10 && dx <= 5 && col !== 13) return 2.85;
-  return 0.95;
-}
+const CY_DOT_PATTERN = [
+  "...........................",
+  "....1111111.....111...111..",
+  "...111111111....111...111..",
+  "...111...111.....111.111...",
+  "...111............11111....",
+  "...111.............111.....",
+  "...111.............111.....",
+  "...111.............111.....",
+  "...111...111.......111.....",
+  "...111111111.......111.....",
+  "....1111111........111.....",
+  "...........................",
+  "...........................",
+] as const;
 
-const DEBOSS_PATH_A = "M24 23 C24 18 28 15 33 15 H68 C73 15 76 20 73 25 L59 45 C57 48 54 49 50 49 H31 C26 49 24 45 24 41 Z";
-const DEBOSS_PATH_B = "M72 73 C72 78 68 81 63 81 H28 C23 81 20 76 23 71 L37 51 C39 48 42 47 46 47 H65 C70 47 72 51 72 55 Z";
+function halftoneRadius(col: number, row: number): number {
+  if (CY_DOT_PATTERN[row]?.[col] === "1") return 2.9;
+  const dist = Math.hypot((col - 13) / 13, (row - 5.8) / 6.2);
+  return dist < 1.15 ? 0.98 : 0.72;
+}
 
 export function BackCover({ data, onReopen }: { data: ResumeData; onReopen: () => void }) {
   return (
@@ -30,11 +39,17 @@ export function BackCover({ data, onReopen }: { data: ResumeData; onReopen: () =
       <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-[7.5%] w-[6px]" style={{ background: "linear-gradient(90deg, rgba(16,22,54,0.55) 0%, rgba(18,25,60,0.72) 45%, rgba(140,158,232,0.2) 100%)" }} />
       <div className="relative z-10 h-5" />
       <div className="relative z-10 flex flex-col items-center justify-center transition-transform duration-300 group-hover:scale-[1.03]">
-        <svg viewBox="0 0 96 96" className="h-[clamp(58px,22cqi,96px)] w-[clamp(58px,22cqi,96px)]" aria-hidden="true">
-          <g transform="translate(1.1, 1.3)" fill="rgba(162,178,245,0.14)"><path d={DEBOSS_PATH_A} /><path d={DEBOSS_PATH_B} /></g>
-          <g fill="#222D5E" opacity="0.88"><path d={DEBOSS_PATH_A} /><path d={DEBOSS_PATH_B} /></g>
-          <g fill="none" stroke="rgba(13,19,46,0.5)" strokeWidth="1" transform="translate(-0.5, -0.5)">
-            <path d="M25 23 C25 18.5 28.5 16 33 16 H67.5" /><path d="M37 51 C39 48.5 42 48 46 48 H65" />
+        <svg viewBox="0 0 96 96" className="h-[clamp(66px,26cqi,108px)] w-[clamp(66px,26cqi,108px)]" aria-hidden="true">
+          <circle cx="48" cy="48" r="41" fill="none" stroke="rgba(162,178,245,0.14)" strokeWidth="1.2" transform="translate(0.9, 1.1)" />
+          <circle cx="48" cy="48" r="41" fill="none" stroke="rgba(15,21,50,0.48)" strokeWidth="1.4" />
+          <g transform="translate(1.1, 1.3)" fill="rgba(162,178,245,0.16)">
+            {CY_MONOGRAM_PATHS.map((d) => <path key={`hi-${d}`} d={d} />)}
+          </g>
+          <g fill="#222D5E" opacity="0.9">
+            {CY_MONOGRAM_PATHS.map((d) => <path key={`fg-${d}`} d={d} />)}
+          </g>
+          <g fill="none" stroke="rgba(12,18,44,0.52)" strokeWidth="0.9" transform="translate(-0.5, -0.5)">
+            {CY_MONOGRAM_PATHS.map((d) => <path key={`lo-${d}`} d={d} />)}
           </g>
         </svg>
       </div>
@@ -71,7 +86,7 @@ export function CompanionCard({ data, onJump, isActive = true }: { data: ResumeD
   const copyLink = () => {
     playMicroTick();
     if (typeof window === "undefined") return;
-    void navigator.clipboard?.writeText(`${window.location.origin}${window.location.pathname}`).catch(() => {});
+    void navigator.clipboard?.writeText(window.location.href).catch(() => {});
     setCopied(true);
     if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => { setCopied(false); copyTimer.current = null; }, 1800);
@@ -199,5 +214,20 @@ export function CompanionCard({ data, onJump, isActive = true }: { data: ResumeD
         </div>
       </div>
     </aside>
+  );
+}
+
+export function CompanionCardStage({ visible, data, onJump }: { visible: boolean; data: ResumeData; onJump: (s: PassportState) => void }) {
+  return (
+    <div className="pointer-events-none fixed inset-0 z-34 flex items-center justify-center overflow-hidden" style={PASSPORT_STAGE_VARS} inert={!visible} aria-hidden={!visible}>
+      <div className="relative" style={{ width: "calc(var(--page-w) * 2)", height: "var(--page-h)" }}>
+        <div
+          className={`absolute inset-x-4 top-[14%] bottom-[8%] mx-auto max-w-[420px] shadow-[0_20px_50px_rgba(10,18,14,0.45)] transition-all duration-650 ease-out lg:inset-x-auto lg:top-[6%] lg:bottom-[6%] lg:left-[53%] lg:mx-0 lg:w-[45.5%] lg:max-w-none lg:shadow-none ${visible ? "pointer-events-auto translate-x-0 scale-100 opacity-100" : "pointer-events-none translate-x-8 scale-[0.97] opacity-0"}`}
+          style={{ transitionDelay: visible ? "180ms" : "0ms" }}
+        >
+          <CompanionCard data={data} isActive={visible} onJump={onJump} />
+        </div>
+      </div>
+    </div>
   );
 }

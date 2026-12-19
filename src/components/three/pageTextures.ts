@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import type { CareerChapter, ProjectDossier, ResumeData } from "../../data/resume";
+import type { CareerChapter, PassportState, ProjectDossier, ResumeData } from "../../data/resume";
 import {
-  allocateDialSegments, BARCODE_BARS, clamp, COLLECTIBLE_STAMPS, DOT_GLYPHS, EMBLEM_GRID,
+  allocateDialSegments, BARCODE_BARS, clamp, COLLECTIBLE_STAMPS, CY_MONOGRAM_PATHS, DOT_GLYPHS, EMBLEM_GRID,
   findProjectIdForTag, HELLO_ROLES, HELLO_SUBLABELS, LAYER_FILLS, LAYER_PROJECTS, PILL_STYLES,
   PORTRAIT_GLYPHS, STAMP_ROTATIONS, STAMP_TONE_STYLES, VISA_PALETTE,
 } from "../../lib/visuals";
@@ -11,7 +11,7 @@ export type VisitorStamp = { u: number; v: number; variant: number; angle: numbe
 export type UvHitRegion = {
   id: string; uMin: number; uMax: number; vMin: number; vMax: number;
   kind: "year" | "portrait" | "mrz" | "chapter" | "flap-back" | "flap-reprint" | "flap-toggle"
-    | "stack" | "layer" | "visa" | "visa-back" | "topic" | "bar" | "link" | "stamp-zone";
+    | "stack" | "milestone" | "layer" | "visa" | "visa-back" | "topic" | "bar" | "link" | "stamp-zone" | "stamp-clear";
   url?: string; index?: number; projectId?: string;
 };
 
@@ -24,7 +24,7 @@ export type PassportTextureAtlas = {
   >;
   ephemera: Record<"helloFront" | "helloBack" | "mascotFront" | "mascotBack" | "postcardFront" | "postcardBack", THREE.CanvasTexture>;
   hitRegions: Record<
-    "s01Left" | "s01Right" | "s02Right" | "s02Flap" | "s02FlapBack" | "s03Right"
+    "s01Left" | "s01Right" | "s02Right" | "s02Flap" | "s02FlapBack" | "s03Left" | "s03Right"
     | "s04Left" | "s04Right" | "s05Left" | "s05Right" | "s06Left" | "s06Right", UvHitRegion[]
   >;
   redrawS01Left: (portraitMode: number, mrzVerified: boolean) => void;
@@ -33,13 +33,16 @@ export type PassportTextureAtlas = {
   redrawS02Left: (activeChapterId: string | null) => void;
   redrawS02Right: (activeChapterId: string | null) => void;
   redrawS02Flap: (activeChapterId: string | null, revealRatio?: number) => void;
-  redrawS03Right: (hoveredStackIdx: number | null) => void;
+  redrawS03Left: (activeMilestoneIdx: number | null) => void;
+  redrawS03Right: (hoveredStackIdx: number | null, activeMilestoneIdx?: number | null) => void;
   redrawS04Left: (activeLayerIdx: number | null) => void;
   redrawS04Right: (hoveredProjectId: string | null, activeProjectId: string | null, highlightedLayerIdx?: number | null) => void;
   redrawS05Left: (activeTopicIdx: number | null) => void;
   redrawS05Right: (activeBarIdx: number | null) => void;
   redrawS06Left: (hoveredLinkId: string | null) => void;
-  redrawS06Right: (stamps: VisitorStamp[], hoveredZone: boolean) => void;
+  redrawS06Right: (stamps: VisitorStamp[], hoveredZone: boolean, hoveredClear?: boolean) => void;
+  ensureState: (state: PassportState) => void;
+  redrawFonts: () => void;
   updateCoverRipple: (u: number, v: number, strength: number) => void;
   dispose: () => void;
 };
@@ -172,7 +175,32 @@ function makeLeatherGrain(): HTMLCanvasElement {
   ctx.putImageData(img, 0, 0); return canvas;
 }
 
+function clipRoundedOuter(ctx: C2D, side: "left" | "right", radius = 44) {
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.beginPath();
+  if (side === "left") {
+    ctx.moveTo(radius, 0);
+    ctx.lineTo(W, 0);
+    ctx.lineTo(W, H);
+    ctx.lineTo(radius, H);
+    ctx.arcTo(0, H, 0, H - radius, radius);
+    ctx.lineTo(0, radius);
+    ctx.arcTo(0, 0, radius, 0, radius);
+  } else {
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W - radius, 0);
+    ctx.arcTo(W, 0, W, radius, radius);
+    ctx.lineTo(W, H - radius);
+    ctx.arcTo(W, H, W - radius, H, radius);
+    ctx.lineTo(0, H);
+  }
+  ctx.closePath();
+  ctx.clip();
+}
+
 function drawPaperBase(ctx: C2D, grain: HTMLCanvasElement, bg: string, side: "left" | "right", opts?: { dark?: boolean; noPerf?: boolean }) {
+  clipRoundedOuter(ctx, side);
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   const pat = ctx.createPattern(grain, "repeat");
   if (pat) { ctx.save(); ctx.globalCompositeOperation = opts?.dark ? "soft-light" : "multiply"; ctx.globalAlpha = opts?.dark ? 0.35 : 0.65; ctx.fillStyle = pat; ctx.fillRect(0, 0, W, H); ctx.restore(); }
@@ -194,6 +222,7 @@ function drawPaperBase(ctx: C2D, grain: HTMLCanvasElement, bg: string, side: "le
       circ(ctx, cx + 0.8, cy + 1.1, 1.75, hi); circ(ctx, cx, cy, 1.65, lo);
     })));
   }
+  ctx.restore();
 }
 
 function drawBadge(ctx: C2D, code: string, label: string, x: number, y: number, pillBg: string, pillTxt: string, lblTxt: string) {
@@ -259,20 +288,19 @@ function drawFrontCoverPair(data: ResumeData, tile: HTMLCanvasElement) {
   return { colorCanvas: cS.canvas, metalCanvas: mS.canvas };
 }
 
-function drawBackCover(tile: HTMLCanvasElement) {
-  const { canvas, ctx } = surf();
+function drawBackCover(ctx: C2D, tile: HTMLCanvasElement) {
   drawLeatherBase(ctx, tile, "right");
-  const cx = W * 0.47, cy = H * 0.5, sc = 2.55;
-  const p1 = new Path2D("M24 23 C24 18 28 15 33 15 H68 C73 15 76 20 73 25 L59 45 C57 48 54 49 50 49 H31 C26 49 24 45 24 41 Z");
-  const p2 = new Path2D("M72 73 C72 78 68 81 63 81 H28 C23 81 20 76 23 71 L37 51 C39 48 42 47 46 47 H65 C70 47 72 51 72 55 Z");
+  const cx = W * 0.47, cy = H * 0.5, sc = 2.95;
+  const monogram = CY_MONOGRAM_PATHS.map((d) => new Path2D(d));
   ctx.save(); ctx.translate(cx - 48 * sc, cy - 48 * sc); ctx.scale(sc, sc);
-  ctx.save(); ctx.translate(1.2, 1.4); ctx.fillStyle = "rgba(168,184,248,0.16)"; ctx.fill(p1); ctx.fill(p2); ctx.restore();
-  ctx.fillStyle = "rgba(31,41,86,0.9)"; ctx.fill(p1); ctx.fill(p2);
-  ctx.translate(-0.5, -0.5); ctx.strokeStyle = "rgba(12,18,44,0.52)"; ctx.lineWidth = 1.1; ctx.stroke(p1); ctx.stroke(p2);
+  ctx.save(); ctx.translate(0.9, 1.1); circ(ctx, 48, 48, 41, undefined, "rgba(162,178,245,0.16)", 1.3); ctx.restore();
+  circ(ctx, 48, 48, 41, undefined, "rgba(14,20,48,0.52)", 1.4);
+  ctx.save(); ctx.translate(1.2, 1.4); ctx.fillStyle = "rgba(168,184,248,0.18)"; monogram.forEach((p) => ctx.fill(p)); ctx.restore();
+  ctx.fillStyle = "rgba(31,41,86,0.92)"; monogram.forEach((p) => ctx.fill(p));
+  ctx.translate(-0.5, -0.5); ctx.strokeStyle = "rgba(12,18,44,0.54)"; ctx.lineWidth = 1; monogram.forEach((p) => ctx.stroke(p));
   ctx.restore();
   txt(ctx, "CHEN YUAN · BUILDER PASSPORT", cx, H - 78, `600 21px ${FM}`, "rgba(10,16,44,0.65)", "center", "bottom", 5);
   txt(ctx, "CHEN YUAN · BUILDER PASSPORT", cx, H - 80, `600 21px ${FM}`, "rgba(232,238,252,0.94)", "center", "bottom", 5);
-  return canvas;
 }
 
 function renderS01Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, portraitMode: number, mrzVerified: boolean, out?: UvHitRegion[]) {
@@ -538,8 +566,8 @@ function renderS02FlapFront(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement
   endClip(ry);
 }
 
-function drawS02FlapBack() {
-  const { canvas, ctx } = surf();
+function renderS02FlapBack(ctx: C2D) {
+  clipRoundedOuter(ctx, "left");
   ctx.fillStyle = "#17191C"; ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 650; i++) {
     circ(ctx, hashQ(i * 1.3, 17.7) * W, hashQ(i * 2.1, 41.3) * H, 1.1 + hashQ(i * 5.3, 23.9) * 1.6, hashQ(i * 3.7, 9.1) > 0.72 ? "rgba(234,119,115,0.24)" : "rgba(241,239,231,0.22)");
@@ -552,11 +580,11 @@ function drawS02FlapBack() {
   txt(ctx, "2014 — 2026", 112, 630, `500 24px ${FM}`, "rgba(241,239,231,0.46)", "left", "top", 4);
   ctx.save(); ctx.translate(124, H - 178); ctx.rotate((-12 * Math.PI) / 180);
   txt(ctx, "OPENING →", 0, 0, `700 54px ${FC}`, CORAL); ctx.restore();
-  return canvas;
+  ctx.restore();
 }
 
-function drawS03Left(data: ResumeData, grain: HTMLCanvasElement) {
-  const { canvas, ctx } = surf(), { engineering: eng } = data, pad = 72, cW = W - pad * 2;
+function renderS03Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, activeMs: number | null, out?: UvHitRegion[]) {
+  const { engineering: eng } = data, pad = 72, cW = W - pad * 2;
   drawPaperBase(ctx, grain, PAPER, "left");
   drawBadge(ctx, "№ 03", "CRAFT · 工程方法", pad, pad, INK, PAPER, "rgba(23,23,23,0.8)");
   txt(ctx, String(eng.flagshipCount), pad - 6, 174, `200 176px ${FN}`, COBALT);
@@ -577,17 +605,25 @@ function drawS03Left(data: ResumeData, grain: HTMLCanvasElement) {
   const tY = H - 246, tH = 112;
   ln(ctx, pad, tY, W, tY, "rgba(23,23,23,0.45)", 2.5, [10, 8]);
   ln(ctx, pad, tY + tH, W, tY + tH, "rgba(23,23,23,0.45)", 2.5, [10, 8]);
-  txt(ctx, "From ops & commerce infrastructure to agent platforms...", pad + 14, tY + tH / 2, `400 28px ${FS}`, "rgba(23,23,23,0.84)", "left", "middle", 0, W - pad - 36);
+  const shown = activeMs !== null && activeMs < 2 ? eng.trackMilestones[activeMs] : null;
+  if (shown) {
+    txt(ctx, `${shown.year} ${shown.label} · ${shown.sub}`, pad + 14, tY + tH / 2, `500 26px ${FN}`, COBALT, "left", "middle", 0, W - pad - 36);
+  } else {
+    txt(ctx, "From ops & commerce infrastructure to agent platforms...", pad + 14, tY + tH / 2, `400 28px ${FS}`, "rgba(23,23,23,0.84)", "left", "middle", 0, W - pad - 36);
+  }
+  if (out) out.length = 0;
   eng.trackMilestones.slice(0, 2).forEach((m, i) => {
-    const mx = i === 0 ? pad : pad + Math.round((W - pad) * 0.54);
-    ln(ctx, mx, tY + tH, mx, tY + tH + 16, "rgba(23,23,23,0.55)", 2);
-    txt(ctx, m.year, mx, tY + tH + 24, `700 23px ${FM}`, INK);
-    txt(ctx, m.label, mx + ctx.measureText(m.year).width + 10, tY + tH + 24, `400 22px ${FN}`, "rgba(23,23,23,0.7)");
+    const mx = i === 0 ? pad : pad + Math.round((W - pad) * 0.54), sel = activeMs === i;
+    if (sel) circ(ctx, mx, tY + tH, 9, COBALT);
+    else ln(ctx, mx, tY + tH, mx, tY + tH + 16, "rgba(23,23,23,0.55)", 2);
+    txt(ctx, m.year, mx, tY + tH + 24, `700 23px ${FM}`, sel ? COBALT : INK);
+    const yw = ctx.measureText(m.year).width;
+    txt(ctx, m.label, mx + yw + 10, tY + tH + 24, `400 22px ${FN}`, sel ? COBALT : "rgba(23,23,23,0.7)");
+    if (out) out.push(uvRect(`ms-${i}`, mx - 12, tY + tH - 12, 230, 68, "milestone", { index: i }));
   });
-  return canvas;
 }
 
-function renderS03Right(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, hovStack: number | null, out?: UvHitRegion[]) {
+function renderS03Right(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, hovStack: number | null, activeMs: number | null, out?: UvHitRegion[]) {
   drawPaperBase(ctx, grain, PAPER, "right");
   const { engineering: eng } = data, padL = 72, padR = 114, cx = padL + (W - padL - padR) / 2, bW = 680, bH = 496;
 
@@ -636,16 +672,24 @@ function renderS03Right(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, ho
   ctx.fillStyle = "#FAF9F4"; ctx.fillRect(fX, fY + 2, 36, 26); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.strokeRect(fX, fY + 2, 36, 26);
   ctx.fillStyle = INK;
   for (let fr = 0; fr < 3; fr++) for (let fc = 0; fc < 4; fc++) if ((fr + fc) % 2 === 0) ctx.fillRect(fX + fc * 9, fY + 2 + fr * 8.6, 9, 8.6);
-  txt(ctx, "Still shipping production agent systems.", 52, tY + tH / 2, `400 28px ${FS}`, "rgba(23,23,23,0.84)", "left", "middle", 0, tEnd - 44);
+  const shownMs = activeMs !== null && activeMs >= 2 ? eng.trackMilestones[activeMs] : null;
+  if (shownMs) {
+    txt(ctx, `${shownMs.year} ${shownMs.label} · ${shownMs.sub}`, 52, tY + tH / 2, `500 26px ${FN}`, COBALT, "left", "middle", 0, tEnd - 44);
+  } else {
+    txt(ctx, "Still shipping production agent systems.", 52, tY + tH / 2, `400 28px ${FS}`, "rgba(23,23,23,0.84)", "left", "middle", 0, tEnd - 44);
+  }
   eng.trackMilestones.slice(2, 4).forEach((m, i) => {
-    const last = i === 1, mx = last ? W - padR - 14 : 148;
-    ln(ctx, mx, tY + tH, mx, tY + tH + 16, "rgba(23,23,23,0.55)", 2);
+    const gi = 2 + i, last = i === 1, mx = last ? W - padR - 14 : 148, sel = activeMs === gi;
+    if (sel) circ(ctx, mx, tY + tH, 9, COBALT);
+    else ln(ctx, mx, tY + tH, mx, tY + tH + 16, "rgba(23,23,23,0.55)", 2);
     if (last) {
-      txt(ctx, m.label, mx, tY + tH + 24, `400 22px ${FN}`, "rgba(23,23,23,0.7)", "right");
-      txt(ctx, m.year, mx - ctx.measureText(m.label).width - 10, tY + tH + 24, `700 23px ${FM}`, INK, "right");
+      txt(ctx, m.label, mx, tY + tH + 24, `400 22px ${FN}`, sel ? COBALT : "rgba(23,23,23,0.7)", "right");
+      txt(ctx, m.year, mx - ctx.measureText(m.label).width - 10, tY + tH + 24, `700 23px ${FM}`, sel ? COBALT : INK, "right");
+      if (out) out.push(uvRect(`ms-${gi}`, mx - 230, tY + tH - 12, 244, 68, "milestone", { index: gi }));
     } else {
-      txt(ctx, m.year, mx, tY + tH + 24, `700 23px ${FM}`, INK);
-      txt(ctx, m.label, mx + ctx.measureText(m.year).width + 10, tY + tH + 24, `400 22px ${FN}`, "rgba(23,23,23,0.7)");
+      txt(ctx, m.year, mx, tY + tH + 24, `700 23px ${FM}`, sel ? COBALT : INK);
+      txt(ctx, m.label, mx + ctx.measureText(m.year).width + 10, tY + tH + 24, `400 22px ${FN}`, sel ? COBALT : "rgba(23,23,23,0.7)");
+      if (out) out.push(uvRect(`ms-${gi}`, mx - 12, tY + tH - 12, 230, 68, "milestone", { index: gi }));
     }
   });
 }
@@ -802,6 +846,7 @@ function renderS04Right(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, ho
 }
 
 function renderS05Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, actTopic: number | null, out?: UvHitRegion[]) {
+  clipRoundedOuter(ctx, "left");
   ctx.fillStyle = lGrad(ctx, 0, 0, W * 0.3, H, [[0, "#4F5EE8"], [1, "#4452D6"]]); ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = rGrad(ctx, W * 0.28, H * 0.18, 20, W * 0.28, H * 0.18, W * 0.65, [[0, "rgba(116,132,255,0.3)"], [1, "rgba(76,91,229,0)"]]); ctx.fillRect(0, 0, W, H);
   const pat = ctx.createPattern(grain, "repeat");
@@ -811,11 +856,9 @@ function renderS05Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, act
 
   const pad = 72, cx = W * 0.5, dialCy = 844;
   drawBadge(ctx, "№ 05", "SIGNAL · 持续输入与开源", pad, pad, PAPER, COBALT, "rgba(255,255,255,0.9)");
-  txt(ctx, "Your focus sparked on", pad, 162, `400 32px ${FS}`, "rgba(255,255,255,0.86)");
+  txt(ctx, "Signal concentrated in", pad, 162, `400 32px ${FS}`, "rgba(255,255,255,0.86)");
   txt(ctx, data.signal.headlineTop, pad, 212, `400 112px ${FS}`, "#FFFFFF");
   txt(ctx, data.signal.headlineAccent, pad, 326, `400 112px ${FS}`, MUSTARD);
-  ctx.save(); ctx.translate(cx - 18, 466); ctx.scale(1.55, 1.55); ctx.fillStyle = "rgba(255,255,255,0.9)";
-  ctx.fill(new Path2D("M19.5 14.5A8 8 0 0 1 9.5 4.5a8.5 8.5 0 1 0 10 10Z")); ctx.restore();
 
   const slices = data.signal.topicSlices, owners = allocateDialSegments(slices, 24), step = 15;
   const toRad = (d: number) => ((d - 90) * Math.PI) / 180;
@@ -833,20 +876,20 @@ function renderS05Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, act
       out.push(uvRect(`dial-${i}-${slices[si].label}`, cx + Math.cos(mA) * mR - 24, dialCy + Math.sin(mA) * mR - 24, 48, 48, "topic", { index: si }));
     }
   }
-  ctx.strokeStyle = "rgba(255,255,255,0.56)"; ctx.lineWidth = 3.2;
-  for (const ox of [-329, 329]) {
-    ln(ctx, cx + ox - 27, dialCy + 10, cx + ox + 27, dialCy + 10, "rgba(255,255,255,0.56)", 3.2);
-    ctx.beginPath(); ctx.arc(cx + ox, dialCy + 10, 14, Math.PI, 0); ctx.stroke();
-  }
-  const sunY = dialCy + 306;
-  circ(ctx, cx, sunY, 9, "rgba(255,255,255,0.45)", "rgba(255,255,255,0.56)", 3.2);
-  for (let a = 0; a < 360; a += 45) { const r = (a * Math.PI) / 180; ln(ctx, cx + Math.cos(r) * 15, sunY + Math.sin(r) * 15, cx + Math.cos(r) * 23, sunY + Math.sin(r) * 23, "rgba(255,255,255,0.56)", 3.2); }
+  ln(ctx, cx, dialCy - 294, cx, dialCy - 268, "rgba(255,255,255,0.58)", 3);
+  ln(ctx, cx, dialCy + 268, cx, dialCy + 294, "rgba(255,255,255,0.58)", 3);
+  ln(ctx, cx - 294, dialCy, cx - 268, dialCy, "rgba(255,255,255,0.58)", 3);
+  ln(ctx, cx + 268, dialCy, cx + 294, dialCy, "rgba(255,255,255,0.58)", 3);
+  txt(ctx, "0°", cx, dialCy - 314, `500 20px ${FM}`, "rgba(255,255,255,0.66)", "center", "middle", 1.2);
+  txt(ctx, "180°", cx, dialCy + 318, `500 20px ${FM}`, "rgba(255,255,255,0.66)", "center", "middle", 1.2);
+  txt(ctx, "270°", cx - 332, dialCy, `500 20px ${FM}`, "rgba(255,255,255,0.66)", "center", "middle", 1.2);
+  txt(ctx, "90°", cx + 330, dialCy, `500 20px ${FM}`, "rgba(255,255,255,0.66)", "center", "middle", 1.2);
   circ(ctx, cx, dialCy, 134, undefined, "rgba(255,255,255,0.2)", 2.4, [6, 9]);
 
   const aS = actTopic !== null ? slices[actTopic] ?? null : null, tot = Math.max(data.signal.totalCurations, 1);
   txt(ctx, (aS ? aS.label : data.signal.peakLabel).toUpperCase(), cx, dialCy - 52, `500 26px ${FM}`, "rgba(255,255,255,0.9)", "center", "middle", 2.2);
   txt(ctx, aS ? `${Math.round((aS.value / tot) * 100)}%` : data.signal.peakValue, cx, dialCy + 8, `700 84px ${FD}`, MUSTARD, "center", "middle");
-  txt(ctx, aS ? `${aS.value.toLocaleString()} / ${tot.toLocaleString()} 篇` : `占 ${tot.toLocaleString()} 篇策展`, cx, dialCy + 64, `400 22px ${FM}`, "rgba(255,255,255,0.74)", "center", "middle");
+  txt(ctx, aS ? `${aS.value.toLocaleString()} / ${tot.toLocaleString()} 篇` : `占 ${tot.toLocaleString()} 篇（多标签）`, cx, dialCy + 64, `400 20px ${FM}`, "rgba(255,255,255,0.74)", "center", "middle");
 
   ctx.font = `500 20px ${FN}`;
   const pills = slices.map((s, idx) => {
@@ -855,7 +898,7 @@ function renderS05Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, act
   });
   [pills.slice(0, 3), pills.slice(3)].forEach((row, ri) => {
     let x = cx - (row.reduce((a, b) => a + b.w, 0) + (row.length - 1) * 16) / 2;
-    const y = H - 178 + ri * 52;
+    const y = H - 196 + ri * 52;
     row.forEach((it) => {
       const f = actTopic === it.idx;
       rBox(ctx, x, y, it.w, 40, 20, f ? "rgba(255,255,255,0.24)" : "rgba(255,255,255,0.08)", f ? "rgba(255,255,255,0.65)" : undefined, 2);
@@ -866,6 +909,8 @@ function renderS05Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, act
       x += it.w + 16;
     });
   });
+  txt(ctx, "MULTI-TAG COVERAGE · 标签可重叠", cx, H - 72, `500 16px ${FM}`, "rgba(255,255,255,0.56)", "center", "middle", 2.2);
+  ctx.restore();
 }
 
 function renderS05Right(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, actBar: number | null, out?: UvHitRegion[]) {
@@ -941,7 +986,10 @@ function renderS06Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, hov
   });
 }
 
-function renderS06Right(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, stamps: VisitorStamp[], hovZone: boolean, out?: UvHitRegion[]) {
+function renderS06Right(
+  ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, stamps: VisitorStamp[],
+  hovZone: boolean, hovClear: boolean, out?: UvHitRegion[],
+) {
   drawPaperBase(ctx, grain, PAPER, "right");
   const padL = 72, cW = W - padL - 110;
   txt(ctx, data.links.closingTop.toUpperCase(), padL, 74, `700 144px ${FD}`, "#C84B55");
@@ -951,7 +999,7 @@ function renderS06Right(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, st
   wrapLines(ctx, data.links.nowNote, cW, 5).forEach((l, i) => txt(ctx, l, padL, 450 + i * 50, `400 30px ${FS}`, "#2F2D27"));
 
   const zTop = 650, zH = 410;
-  if (out) { out.length = 0; out.push(uvRect("visitor-stamp", padL, zTop, cW, zH, "stamp-zone")); }
+  if (out) { out.length = 0; }
   if (stamps.length > 0) {
     const d = new Date(), dateStr = `${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
     for (const s of stamps) {
@@ -964,10 +1012,17 @@ function renderS06Right(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, st
       txt(ctx, def.main, 0, 18, `700 40px ${FD}`, def.color, "center", "middle", 2.4);
       ctx.restore();
     }
+    if (stamps.length >= 2) {
+      const cw = 136, ch = 36, cx = padL + cW - cw, cy = zTop - 44;
+      rBox(ctx, cx, cy, cw, ch, 8, hovClear ? "#1B1A16" : "#E7E2D5", hovClear ? "#1B1A16" : "rgba(26,25,23,0.22)", 1.6);
+      txt(ctx, `清除 (${stamps.length})`, cx + cw / 2, cy + ch / 2 + 1, `500 18px ${FM}`, hovClear ? "#F1EFE7" : "#4A463C", "center", "middle");
+      if (out) out.push(uvRect("stamp-clear", cx, cy, cw, ch, "stamp-clear"));
+    }
   } else {
     rBox(ctx, padL + cW / 2 - 270, zTop + zH / 2 - 34, 540, 68, 34, hovZone ? "rgba(51,67,131,0.06)" : "rgba(255,255,255,0.25)", hovZone ? "rgba(51,67,131,0.72)" : "#B7B2A3", 2.4, [8, 6]);
     txt(ctx, "+ 点击此处盖章留念 · STAMP PASS", padL + cW / 2, zTop + zH / 2 + 1, `500 22px ${FM}`, hovZone ? "#334383" : "#7D786C", "center", "middle", 2.2);
   }
+  if (out) out.push(uvRect("visitor-stamp", padL, zTop, cW, zH, "stamp-zone"));
 
   ctx.save(); ctx.translate(padL + 230, H - 196); ctx.rotate((-5.5 * Math.PI) / 180);
   rBox(ctx, -223, -93, 446, 186, 10, undefined, "rgba(26,25,23,0.92)", 4.5);
@@ -992,10 +1047,10 @@ function renderHelloFront(ctx: C2D, roleIdx: number) {
   txt(ctx, HELLO_ROLES[i], w / 2, h - 42, `500 18px ${FM}`, "rgba(253,236,235,0.92)", "center", "middle", 2.2);
 }
 
-function drawHelloBack() {
-  const w = 640, h = 410, { canvas, ctx } = surf(w, h);
+function renderHelloBack(ctx: C2D) {
+  const w = 640, h = 410;
+  ctx.clearRect(0, 0, w, h);
   rBox(ctx, 4, 4, w - 8, h - 8, Math.round(h * 0.12), lGrad(ctx, 0, 0, w, h, [[0, "#F5F3EC"], [1, "#EAE7DE"]]), "rgba(130,126,114,0.28)", 3);
-  return canvas;
 }
 
 const MASCOT_SHAPES = [
@@ -1115,13 +1170,18 @@ const RIPPLE_DOTS = (() => {
   return out;
 })();
 
-export function createPassportTextureAtlas(data: ResumeData, maxAnisotropy: number): PassportTextureAtlas {
+export function createPassportTextureAtlas(
+  data: ResumeData,
+  maxAnisotropy: number,
+  initialState: PassportState = 0,
+  onTextureReady?: () => void,
+): PassportTextureAtlas {
   const grain = makePaperGrain(), leather = makeLeatherGrain(), textures: THREE.CanvasTexture[] = [];
   const reg = (c: HTMLCanvasElement, cs: THREE.ColorSpace = THREE.SRGBColorSpace) => { const t = toTex(c, maxAnisotropy, cs); textures.push(t); return t; };
 
-  const fPair = drawFrontCoverPair(data, leather);
+  let fPair = drawFrontCoverPair(data, leather);
   const frontCover = reg(fPair.colorCanvas), frontCoverMetalness = reg(fPair.metalCanvas, THREE.NoColorSpace);
-  const backCover = reg(drawBackCover(leather));
+  const backS = surf(); drawBackCover(backS.ctx, leather); const backCover = reg(backS.canvas);
   const rippleS = surf(RIPPLE_W, RIPPLE_H);
   rippleS.ctx.fillStyle = "#000000"; rippleS.ctx.fillRect(0, 0, RIPPLE_W, RIPPLE_H);
   const frontCoverEmissive = reg(rippleS.canvas);
@@ -1130,12 +1190,43 @@ export function createPassportTextureAtlas(data: ResumeData, maxAnisotropy: numb
 
   const hitRegions: PassportTextureAtlas["hitRegions"] = {
     s01Left: [], s01Right: [], s02Right: [], s02Flap: [], s02FlapBack: [uvRect("flap-open", 0, 0, W, H, "flap-toggle")],
-    s03Right: [], s04Left: [], s04Right: [], s05Left: [], s05Right: [], s06Left: [], s06Right: [],
+    s03Left: [], s03Right: [], s04Left: [], s04Right: [], s05Left: [], s05Right: [], s06Left: [], s06Right: [],
   };
 
-  const makeLive = <A extends unknown[]>(draw: (ctx: C2D, ...args: A) => void, initArgs: A, w = W, h = H) => {
-    const s = surf(w, h); draw(s.ctx, ...initArgs); const tex = reg(s.canvas);
-    return { tex, redraw: (...args: A) => { draw(s.ctx, ...args); tex.needsUpdate = true; } };
+  type LiveSlot<A extends unknown[]> = {
+    tex: THREE.CanvasTexture;
+    hydrated: boolean;
+    lastArgs: A;
+    hydrate: () => void;
+    redraw: (...args: A) => void;
+    reprint: () => void;
+  };
+  const makeLive = <A extends unknown[]>(draw: (ctx: C2D, ...args: A) => void, initArgs: A, w = W, h = H): LiveSlot<A> => {
+    const s = surf(w, h);
+    const tex = reg(s.canvas);
+    const slot: LiveSlot<A> = {
+      tex,
+      hydrated: false,
+      lastArgs: initArgs,
+      hydrate: () => {
+        if (slot.hydrated) return;
+        draw(s.ctx, ...slot.lastArgs);
+        slot.hydrated = true;
+        tex.needsUpdate = true;
+      },
+      redraw: (...args: A) => {
+        slot.lastArgs = args;
+        draw(s.ctx, ...args);
+        slot.hydrated = true;
+        tex.needsUpdate = true;
+      },
+      reprint: () => {
+        if (!slot.hydrated) return;
+        draw(s.ctx, ...slot.lastArgs);
+        tex.needsUpdate = true;
+      },
+    };
+    return slot;
   };
 
   const s01L = makeLive((c, m: number, v: boolean) => renderS01Left(c, data, grain, m, v, hitRegions.s01Left), [0, false]);
@@ -1143,36 +1234,110 @@ export function createPassportTextureAtlas(data: ResumeData, maxAnisotropy: numb
   const s02L = makeLive((c, id: string | null) => renderS02Left(c, data, grain, id), [null]);
   const s02R = makeLive((c, id: string | null) => renderS02Right(c, data, grain, id, hitRegions.s02Right), [null]);
   const s02F = makeLive((c, id: string | null, r: number) => renderS02FlapFront(c, data, grain, id, r, hitRegions.s02Flap), [null, 1]);
-  const s03R = makeLive((c, h: number | null) => renderS03Right(c, data, grain, h, hitRegions.s03Right), [null]);
+  const s02FB = makeLive((c) => renderS02FlapBack(c), []);
+  const s03L = makeLive((c, ms: number | null) => renderS03Left(c, data, grain, ms, hitRegions.s03Left), [null]);
+  const s03R = makeLive((c, h: number | null, ms: number | null) => renderS03Right(c, data, grain, h, ms, hitRegions.s03Right), [null, null]);
   const s04L = makeLive((c, l: number | null) => renderS04Left(c, data, grain, l, hitRegions.s04Left), [null]);
   const s04R = makeLive((c, h: string | null, a: string | null, l: number | null) => renderS04Right(c, data, grain, h, a, l, hitRegions.s04Right), [null, null, null]);
   const s05L = makeLive((c, t: number | null) => renderS05Left(c, data, grain, t, hitRegions.s05Left), [null]);
   const s05R = makeLive((c, b: number | null) => renderS05Right(c, data, grain, b, hitRegions.s05Right), [null]);
   const s06L = makeLive((c, h: string | null) => renderS06Left(c, data, grain, h, hitRegions.s06Left), [null]);
-  const s06R = makeLive((c, st: VisitorStamp[], h: boolean) => renderS06Right(c, data, grain, st, h, hitRegions.s06Right), [[], false]);
+  const s06R = makeLive((c, st: VisitorStamp[], h: boolean, hc: boolean) => renderS06Right(c, data, grain, st, h, hc, hitRegions.s06Right), [[], false, false]);
   const helloF = makeLive((c, r: number) => renderHelloFront(c, r), [0], 640, 410);
+  const helloB = makeLive((c) => renderHelloBack(c), [], 640, 410);
+
   const mascot = drawMascotPair(), postcard = drawPostcardPair(data);
+  const mascotFront = reg(mascot.front), mascotBack = reg(mascot.back);
+  const postcardFront = reg(postcard.front), postcardBack = reg(postcard.back);
+
+  const allSlots: { hydrated: boolean; hydrate: () => void; reprint: () => void }[] = [
+    s01L, s01R, s02L, s02R, s02F, s02FB, s03L, s03R, s04L, s04R, s05L, s05R, s06L, s06R, helloF, helloB,
+  ];
+  const eagerByState: Record<PassportState, { hydrate: () => void }[]> = {
+    0: [s01L, s01R, helloF, helloB],
+    1: [s01L, s01R, s02L, s02R, helloF, helloB],
+    2: [s02L, s02R, s02F, s02FB, s01R, s03L],
+    3: [s03L, s03R, s02R, s04L],
+    4: [s04L, s04R, s03R, s05L],
+    5: [s05L, s05R, s04R, s06L],
+    6: [s06L, s06R, s05R],
+    7: [s06L, s06R],
+  };
+  for (const s of eagerByState[initialState]) s.hydrate();
+  helloF.hydrate();
+  helloB.hydrate();
+
+  let disposed = false;
+  let idleId = 0;
+  let timerId = 0;
+  const idleQueue = allSlots.filter((s) => !s.hydrated);
+  const pumpIdle = () => {
+    idleId = 0;
+    timerId = 0;
+    if (disposed) return;
+    let built = 0;
+    while (idleQueue.length > 0 && built < 2) {
+      const next = idleQueue.shift();
+      if (!next || next.hydrated) continue;
+      next.hydrate();
+      built++;
+    }
+    if (built > 0) onTextureReady?.();
+    if (idleQueue.length > 0) scheduleIdle();
+  };
+  const scheduleIdle = () => {
+    if (disposed || idleQueue.length === 0) return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback) idleId = win.requestIdleCallback(pumpIdle, { timeout: 120 });
+    else timerId = window.setTimeout(pumpIdle, 16);
+  };
+  scheduleIdle();
 
   return {
     frontCover, frontCoverMetalness, frontCoverEmissive, backCover,
     spreads: {
       s01Left: s01L.tex, s01Right: s01R.tex, s02Left: s02L.tex, s02Right: s02R.tex,
-      s02FlapFront: s02F.tex, s02FlapBack: reg(drawS02FlapBack()), s03Left: reg(drawS03Left(data, grain)),
+      s02FlapFront: s02F.tex, s02FlapBack: s02FB.tex, s03Left: s03L.tex,
       s03Right: s03R.tex, s04Left: s04L.tex, s04Right: s04R.tex, s05Left: s05L.tex, s05Right: s05R.tex,
       s06Left: s06L.tex, s06Right: s06R.tex,
     },
     ephemera: {
-      helloFront: helloF.tex, helloBack: reg(drawHelloBack()),
-      mascotFront: reg(mascot.front), mascotBack: reg(mascot.back),
-      postcardFront: reg(postcard.front), postcardBack: reg(postcard.back),
+      helloFront: helloF.tex, helloBack: helloB.tex,
+      mascotFront, mascotBack, postcardFront, postcardBack,
     },
     hitRegions,
     redrawS01Left: s01L.redraw, redrawS01Right: s01R.redraw, redrawHelloSticker: helloF.redraw,
     redrawS02Left: s02L.redraw, redrawS02Right: s02R.redraw,
     redrawS02Flap: (id, r = 1) => s02F.redraw(id, r),
-    redrawS03Right: s03R.redraw, redrawS04Left: s04L.redraw,
+    redrawS03Left: s03L.redraw,
+    redrawS03Right: (h, ms = null) => s03R.redraw(h, ms),
+    redrawS04Left: s04L.redraw,
     redrawS04Right: (h, a, l = null) => s04R.redraw(h, a, l),
-    redrawS05Left: s05L.redraw, redrawS05Right: s05R.redraw, redrawS06Left: s06L.redraw, redrawS06Right: s06R.redraw,
+    redrawS05Left: s05L.redraw, redrawS05Right: s05R.redraw, redrawS06Left: s06L.redraw,
+    redrawS06Right: (st, h, hc = false) => s06R.redraw(st, h, hc),
+    ensureState: (st: PassportState) => { for (const slot of eagerByState[st]) slot.hydrate(); },
+    redrawFonts: () => {
+      if (disposed) return;
+      fPair = drawFrontCoverPair(data, leather);
+      (frontCover.image as HTMLCanvasElement).getContext("2d")?.drawImage(fPair.colorCanvas, 0, 0);
+      (frontCoverMetalness.image as HTMLCanvasElement).getContext("2d")?.drawImage(fPair.metalCanvas, 0, 0);
+      frontCover.needsUpdate = true; frontCoverMetalness.needsUpdate = true;
+      drawBackCover(backS.ctx, leather); backCover.needsUpdate = true;
+      for (const s of allSlots) s.reprint();
+      const m2 = drawMascotPair(), p2 = drawPostcardPair(data);
+      (mascotFront.image as HTMLCanvasElement).getContext("2d")?.clearRect(0, 0, 512, 586);
+      (mascotFront.image as HTMLCanvasElement).getContext("2d")?.drawImage(m2.front, 0, 0);
+      mascotFront.needsUpdate = true;
+      (postcardFront.image as HTMLCanvasElement).getContext("2d")?.clearRect(0, 0, 512, 656);
+      (postcardFront.image as HTMLCanvasElement).getContext("2d")?.drawImage(p2.front, 0, 0);
+      (postcardBack.image as HTMLCanvasElement).getContext("2d")?.clearRect(0, 0, 512, 656);
+      (postcardBack.image as HTMLCanvasElement).getContext("2d")?.drawImage(p2.back, 0, 0);
+      postcardFront.needsUpdate = true; postcardBack.needsUpdate = true;
+      onTextureReady?.();
+    },
     updateCoverRipple: (u, v, strength) => {
       const rCtx = rippleS.ctx;
       if (strength <= 0.01) {
@@ -1193,6 +1358,12 @@ export function createPassportTextureAtlas(data: ResumeData, maxAnisotropy: numb
       }
       frontCoverEmissive.needsUpdate = true;
     },
-    dispose: () => textures.forEach((t) => t.dispose()),
+    dispose: () => {
+      disposed = true;
+      const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (idleId && win.cancelIdleCallback) win.cancelIdleCallback(idleId);
+      if (timerId) window.clearTimeout(timerId);
+      textures.forEach((t) => t.dispose());
+    },
   };
 }

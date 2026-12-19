@@ -1,7 +1,7 @@
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 
 const distDir = resolve(process.cwd(), "dist");
-const port = Number(process.env.PORT ?? 4173);
+const port = Number(Bun.env.PORT ?? 4173);
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -11,7 +11,7 @@ const server = Bun.serve({
     const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
     const candidate = resolve(distDir, `.${pathname}`);
 
-    if (!candidate.startsWith(distDir)) {
+    if (candidate !== distDir && !candidate.startsWith(`${distDir}${sep}`)) {
       return new Response("Forbidden", { status: 403 });
     }
 
