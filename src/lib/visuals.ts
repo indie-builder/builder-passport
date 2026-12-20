@@ -118,13 +118,262 @@ export const DOT_GLYPHS: Record<string, readonly string[]> = {
   " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
 };
 
-export const PORTRAIT_GLYPHS = [
-  [".1111..1...1", "11..1..1...1", "11......1.1.", "11.......1..", "11.......1..", "11..1....1..", ".1111....1.."],
-  ["............", ".1111..1111.", "11..1111..11", "1.1.1..1.1.1", "11..1..1..11", ".1111..1111.", "............"],
-  ["11..........", ".11.........", "..11........", "...11.......", "..11........", ".11...11111.", "11....11111."],
-] as const;
+export type PortraitPixelTone = "light" | "coral" | "cobalt";
 
-export const PORTRAIT_LABELS = ["CY 印记", "极客眼镜", "终端 >_"] as const;
+export const PORTRAIT_TONE_COLORS: Record<PortraitPixelTone, string> = {
+  light: "#F7F6F1",
+  coral: "#EA7773",
+  cobalt: "#4C5BE5",
+};
+
+export type PortraitPixel = { x: number; y: number; size: number; tone: PortraitPixelTone };
+export type PortraitLayer = { cx: number; cy: number; cell?: number; grid: readonly string[] };
+export type PortraitStyle = {
+  id: string;
+  label: string;
+  head: readonly string[];
+  body: readonly string[];
+  extra?: readonly PortraitLayer[];
+};
+
+const PORTRAIT_CHAR_TONES: Record<string, PortraitPixelTone | undefined> = {
+  "1": "light",
+  "2": "coral",
+  "3": "cobalt",
+};
+
+export const PORTRAIT_STYLES: readonly PortraitStyle[] = [
+  {
+    id: "cy-monogram",
+    label: "CY 印记",
+    head: [
+      ".1111..1...1",
+      "11..1..1...1",
+      "11......1.1.",
+      "11.......1..",
+      "11.......1..",
+      "11..1....1..",
+      ".1111....1..",
+    ],
+    body: [
+      ".....1....1.....",
+      "......1221......",
+      ".......11...2...",
+      ".......11..121..",
+      "......1..1..2...",
+      "......1..1......",
+      ".......11.......",
+    ],
+  },
+  {
+    id: "geek-glasses",
+    label: "极客眼镜",
+    head: [
+      "............",
+      ".1111..1111.",
+      "11..1111..11",
+      "1.1.1..1.1.1",
+      "11..1..1..11",
+      ".1111..1111.",
+      "............",
+    ],
+    body: [
+      "................",
+      "...1.....2..1...",
+      "..1.....2....1..",
+      ".1.....22.....1.",
+      "..1....2.....1..",
+      "...1..2.....1...",
+      "................",
+    ],
+    extra: [{ cx: 60, cy: 93, cell: 3.1, grid: ["2...2", "22222", "2...2"] }],
+  },
+  {
+    id: "terminal",
+    label: "终端 >_",
+    head: [
+      "11..........",
+      ".11.........",
+      "..11........",
+      "...11.......",
+      "..11........",
+      ".11...22222.",
+      "11....22222.",
+    ],
+    body: [
+      "1111111111111111",
+      "1.2.1..........1",
+      "1111111111111111",
+      "1..111.1111....1",
+      "1....11.11111..1",
+      "1..1111.22.....1",
+      "1111111111111111",
+    ],
+  },
+  {
+    id: "ai-agent",
+    label: "智能体",
+    head: [
+      ".111....111.",
+      "1111....1111",
+      "1121....1121",
+      ".111....111.",
+      "............",
+      "...122221...",
+      "....1111....",
+    ],
+    body: [
+      ".......11.......",
+      "......1..1......",
+      ".11..1.22.1..11.",
+      "1..111.22.111..1",
+      ".11..1.22.1..11.",
+      "......1..1......",
+      ".......11.......",
+    ],
+    extra: [{ cx: 60, cy: 19, cell: 3.1, grid: ["..2..", ".222.", "..3..", "..3.."] }],
+  },
+  {
+    id: "music-flow",
+    label: "心流耳机",
+    head: [
+      "............",
+      ".111....111.",
+      "1...1..1...1",
+      "............",
+      "....1..1....",
+      ".....11.....",
+      "............",
+    ],
+    body: [
+      ".......2.......",
+      ".....2.1...2...",
+      ".....1.1.2.1...",
+      "...2.1.1.1.1...",
+      ".2.1.1.1.1.1.2.",
+      ".1.1.1.1.1.1.1.",
+      ".1.1.1.1.1.1.1.",
+    ],
+    extra: [
+      {
+        cx: 60,
+        cy: 22,
+        cell: 3.1,
+        grid: [
+          "....33333333....",
+          "..33........33..",
+          ".3............3.",
+          "3..............3",
+        ],
+      },
+      { cx: 31, cy: 52, cell: 3.1, grid: [".33", "323", "323", "323", "323", "323", ".33"] },
+      { cx: 89, cy: 52, cell: 3.1, grid: ["33.", "323", "323", "323", "323", "323", "33."] },
+    ],
+  },
+  {
+    id: "architect",
+    label: "系统架构",
+    head: [
+      "....1111....",
+      "..11....11..",
+      ".1..1221..1.",
+      "1...2112...1",
+      ".1..1221..1.",
+      "..11....11..",
+      "....1111....",
+    ],
+    body: [
+      "...1111111111...",
+      ".......22.......",
+      "..111112211111..",
+      ".......22.......",
+      ".11111122111111.",
+      ".......22.......",
+      "1111111111111111",
+    ],
+    extra: [{ cx: 60, cy: 18, cell: 3.1, grid: ["....2....", "...333...", ".3..3..3."] }],
+  },
+  {
+    id: "ship-rocket",
+    label: "持续发布",
+    head: [
+      "............",
+      "111111111111",
+      "112111111211",
+      ".1111..1111.",
+      "..11....11..",
+      "............",
+      "....1111....",
+    ],
+    body: [
+      ".......1.......",
+      "......111......",
+      ".....11211.....",
+      ".....11111.....",
+      "....1111111....",
+      "....1.222.1....",
+      "......2.2......",
+    ],
+    extra: [
+      { cx: 25, cy: 32, cell: 2.6, grid: ["..3..", "..3..", "33233", "..3..", "..3.."] },
+      { cx: 95, cy: 36, cell: 2.6, grid: ["..2..", "..2..", "22322", "..2..", "..2.."] },
+    ],
+  },
+  {
+    id: "night-coffee",
+    label: "深夜咖啡",
+    head: [
+      "............",
+      "..11........",
+      ".1111..1111.",
+      "..11........",
+      "............",
+      "...1....1...",
+      "....1111....",
+    ],
+    body: [
+      "....2..2......",
+      "...2..2.......",
+      "..111111111...",
+      "..11111111111.",
+      "..111111111..1",
+      "..11111111111.",
+      "...1111111....",
+    ],
+    extra: [
+      { cx: 26, cy: 32, cell: 2.8, grid: [".3.", "323", ".3."] },
+      { cx: 93, cy: 30, cell: 2.8, grid: ["..22.", ".22..", ".22..", ".22..", "..22."] },
+    ],
+  },
+];
+
+function compilePortraitLayer(layer: PortraitLayer): PortraitPixel[] {
+  const cell = layer.cell ?? 3.1;
+  const cols = layer.grid[0]?.length ?? 0;
+  const rows = layer.grid.length;
+  const sx = layer.cx - (cols * cell) / 2;
+  const sy = layer.cy - (rows * cell) / 2;
+  const pixels: PortraitPixel[] = [];
+  layer.grid.forEach((row, r) => {
+    Array.from(row).forEach((ch, c) => {
+      const tone = PORTRAIT_CHAR_TONES[ch];
+      if (tone) pixels.push({ x: sx + c * cell, y: sy + r * cell, size: cell, tone });
+    });
+  });
+  return pixels;
+}
+
+const PORTRAIT_STYLE_PIXELS: readonly (readonly PortraitPixel[])[] = PORTRAIT_STYLES.map((style) => [
+  ...compilePortraitLayer({ cx: 60, cy: 52, cell: 3.1, grid: style.head }),
+  ...compilePortraitLayer({ cx: 60, cy: 118, cell: 3.1, grid: style.body }),
+  ...(style.extra ? style.extra.flatMap(compilePortraitLayer) : []),
+]);
+
+export function resolvePortraitStyle(mode: number) {
+  const total = PORTRAIT_STYLES.length;
+  const index = ((mode % total) + total) % total;
+  return { index, total, style: PORTRAIT_STYLES[index], pixels: PORTRAIT_STYLE_PIXELS[index] };
+}
 
 export const HELLO_ROLES = [
   "BUILDER · CLASS OF 2014",

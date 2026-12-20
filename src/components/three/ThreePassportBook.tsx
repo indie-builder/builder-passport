@@ -6,7 +6,7 @@ import { createPassportTextureAtlas, type UvHitRegion, type VisitorStamp } from 
 import {
   playCardSlide, playGatefoldSwing, playMicroTick, playScanChime, playShutterClick, playStampThunk, playThermalReprint,
 } from "../../lib/sounds";
-import { clamp, hasScrollableAncestor, lerp, VISITOR_STAMP_ANGLES } from "../../lib/visuals";
+import { clamp, hasScrollableAncestor, lerp, PORTRAIT_STYLES, VISITOR_STAMP_ANGLES } from "../../lib/visuals";
 
 const LEAF_COUNT = 7, PAGE_H = 5.0, PAGE_W = PAGE_H * 0.715, INNER_W = PAGE_W - 0.14, INNER_H = PAGE_H - 0.17;
 const COVER_T = 0.038, LEAF_GAP = 0.026, MAX_REST_DOME = 0.018, FLAP_W = INNER_W * 0.56;
@@ -626,7 +626,7 @@ export function ThreePassportBook({
       if (uv) {
         if (s === 1 && ud.kind === "leafBack" && ud.leafIndex === 0) {
           const h = findUvHit(uv, atlas.hitRegions.s01Left);
-          if (h?.kind === "portrait") { portraitMode = (portraitMode + 1) % 3; playShutterClick(); atlas.redrawS01Left(portraitMode, mrzVerified); wake(); return; }
+          if (h?.kind === "portrait") { portraitMode = (portraitMode + 1) % PORTRAIT_STYLES.length; playShutterClick(); atlas.redrawS01Left(portraitMode, mrzVerified); wake(); return; }
           if (h?.kind === "mrz") {
             mrzVerified = true; playScanChime(); atlas.redrawS01Left(portraitMode, true); wake(); clearT("mrz");
             timers.mrz = window.setTimeout(() => { mrzVerified = false; timers.mrz = null; atlas.redrawS01Left(portraitMode, false); wake(); }, 2600);
