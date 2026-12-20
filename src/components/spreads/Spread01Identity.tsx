@@ -2,15 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ResumeData } from "../../data/resume";
 import { playMicroTick, playScanChime, playShutterClick } from "../../lib/sounds";
 import {
-  PORTRAIT_GLYPHS, PORTRAIT_LABELS, STAMP_ROTATIONS, STAMP_TONE_STYLES, useRollUp, type RevealStyle,
+  PORTRAIT_STYLES, PORTRAIT_TONE_COLORS, resolvePortraitStyle, STAMP_ROTATIONS, STAMP_TONE_STYLES, useRollUp,
+  type RevealStyle,
 } from "../../lib/visuals";
-
-const PORTRAIT_GLYPH_SETS = PORTRAIT_GLYPHS.map((bm) => {
-  const cell = 3.1, sx = 60 - (bm[0].length * cell) / 2, sy = 52 - (bm.length * cell) / 2;
-  const pts: { x: number; y: number }[] = [];
-  bm.forEach((row, r) => Array.from(row).forEach((ch, c) => { if (ch === "1") pts.push({ x: sx + c * cell, y: sy + r * cell }); }));
-  return pts;
-});
 
 const PORTRAIT_DOTS = (() => {
   const scatter: { x: number; y: number; s: number; o: number }[] = [];
@@ -49,7 +43,8 @@ export function Spread01Left({ data, isActive = true }: { data: ResumeData; isAc
 
   useEffect(() => () => { if (mrzTimer.current !== null) window.clearTimeout(mrzTimer.current); }, []);
 
-  const cyclePortrait = () => { playShutterClick(); setPortraitMode((p) => (p + 1) % PORTRAIT_GLYPH_SETS.length); setShutterKey((k) => k + 1); };
+  const cyclePortrait = () => { playShutterClick(); setPortraitMode((p) => (p + 1) % PORTRAIT_STYLES.length); setShutterKey((k) => k + 1); };
+  const portrait = resolvePortraitStyle(portraitMode);
   const scanMrz = () => {
     playScanChime(); setScanKey((k) => k + 1); setMrzVerified(true);
     if (mrzTimer.current !== null) window.clearTimeout(mrzTimer.current);
@@ -68,7 +63,7 @@ export function Spread01Left({ data, isActive = true }: { data: ResumeData; isAc
           <div aria-hidden="true" className="absolute top-[7px] right-0 bottom-0 left-[7px] bg-[#EA7773]" />
           <button
             type="button" onClick={(e) => { e.stopPropagation(); cyclePortrait(); }}
-            aria-label={`切换证件照样式（当前 ${PORTRAIT_LABELS[portraitMode]} ${portraitMode + 1}/3）`}
+            aria-label={`切换证件照样式（当前 ${portrait.style.label} ${portrait.index + 1}/${portrait.total}）`}
             className="group/portrait relative block aspect-[5/6] w-full cursor-pointer overflow-hidden bg-[#F7F6F1] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4C5BE5]"
           >
             <svg viewBox="0 0 120 144" className="h-full w-full" role="img" aria-label={`${identity.nameZh} 点阵肖像印记`}>
@@ -76,10 +71,10 @@ export function Spread01Left({ data, isActive = true }: { data: ResumeData; isAc
                 {PORTRAIT_DOTS.scatter.map((d, i) => <rect key={i} x={d.x} y={d.y} width={d.s} height={d.s} fillOpacity={d.o} />)}
                 {PORTRAIT_DOTS.solid.map((d, i) => <rect key={i} x={d.x} y={d.y} width={d.s} height={d.s} rx="0.4" />)}
               </g>
-              <g fill="#F7F6F1">
-                {PORTRAIT_GLYPH_SETS[portraitMode].map((p, i) => <rect key={`${portraitMode}-${i}`} x={p.x} y={p.y} width={3.15} height={3.15} />)}
-                <path d="M77 118 L78.6 121.4 L82 123 L78.6 124.6 L77 128 L75.4 124.6 L72 123 L75.4 121.4 Z" />
-                <circle cx="85" cy="123" r="1.15" /><circle cx="69" cy="123" r="1.15" />
+              <g>
+                {portrait.pixels.map((p, i) => (
+                  <rect key={`${portrait.index}-${i}`} x={p.x} y={p.y} width={p.size + 0.05} height={p.size + 0.05} fill={PORTRAIT_TONE_COLORS[p.tone]} />
+                ))}
               </g>
               <g stroke="#4C5BE5" strokeWidth="2.2" fill="none" strokeLinecap="square">
                 <path d="M8 17 V8 H17 M103 8 H112 V17 M8 127 V136 H17 M103 136 H112 V127" />
@@ -87,7 +82,7 @@ export function Spread01Left({ data, isActive = true }: { data: ResumeData; isAc
             </svg>
             {shutterKey > 0 && <span key={shutterKey} aria-hidden="true" className="shutter-flash pointer-events-none absolute inset-0 bg-white/90" />}
             <span className="font-mono-mrz pointer-events-none absolute inset-x-1.5 bottom-1.5 rounded-[3px] bg-[#171717]/78 px-1.5 py-[2px] text-center text-[clamp(7px,0.58vw,8.5px)] tracking-[0.04em] text-[#F1EFE7] opacity-0 transition-opacity duration-200 group-hover/portrait:opacity-100">
-              点击换证件照 {portraitMode + 1}/3
+              {portrait.style.label} · {portrait.index + 1}/{portrait.total}
             </span>
           </button>
         </div>

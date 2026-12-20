@@ -6,6 +6,8 @@ import {
   clamp,
   findProjectIdForTag,
   lerp,
+  PORTRAIT_STYLES,
+  resolvePortraitStyle,
 } from "../src/lib/visuals";
 
 describe("visual helper utilities", () => {
@@ -41,5 +43,48 @@ describe("visual helper utilities", () => {
     expect(path.startsWith("M ")).toBe(true);
     expect(path.endsWith(" Z")).toBe(true);
     expect(path.split(" L ")).toHaveLength(24);
+  });
+
+  test("PORTRAIT_STYLES defines 8 valid full-portrait pixel styles inside safe viewport bounds", () => {
+    expect(PORTRAIT_STYLES).toHaveLength(8);
+    expect(new Set(PORTRAIT_STYLES.map((s) => s.id)).size).toBe(8);
+    expect(new Set(PORTRAIT_STYLES.map((s) => s.label)).size).toBe(8);
+
+    PORTRAIT_STYLES.forEach((style, idx) => {
+      expect(style.id.length).toBeGreaterThan(0);
+      expect(style.label.length).toBeGreaterThan(0);
+
+      const grids = [style.head, style.body, ...(style.extra?.map((e) => e.grid) ?? [])];
+      for (const grid of grids) {
+        expect(grid.length).toBeGreaterThan(0);
+        const width = grid[0].length;
+        expect(width).toBeGreaterThan(0);
+        for (const row of grid) {
+          expect(row).toHaveLength(width);
+          expect(row).toMatch(/^[.123]+$/);
+        }
+      }
+
+      const resolved = resolvePortraitStyle(idx);
+      expect(resolved.index).toBe(idx);
+      expect(resolved.total).toBe(8);
+      expect(resolved.style).toBe(style);
+      expect(resolved.pixels.some((p) => p.y < 80)).toBe(true);
+      expect(resolved.pixels.some((p) => p.y > 95)).toBe(true);
+
+      for (const p of resolved.pixels) {
+        expect(p.x).toBeGreaterThanOrEqual(10);
+        expect(p.x + p.size).toBeLessThanOrEqual(110);
+        expect(p.y).toBeGreaterThanOrEqual(10);
+        expect(p.y + p.size).toBeLessThanOrEqual(133);
+      }
+    });
+  });
+
+  test("resolvePortraitStyle wraps negative and overflowing indices cleanly", () => {
+    expect(resolvePortraitStyle(-1).index).toBe(7);
+    expect(resolvePortraitStyle(0).index).toBe(0);
+    expect(resolvePortraitStyle(8).index).toBe(0);
+    expect(resolvePortraitStyle(11).index).toBe(3);
   });
 });

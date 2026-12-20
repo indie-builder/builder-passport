@@ -3,7 +3,7 @@ import type { CareerChapter, PassportState, ProjectDossier, ResumeData } from ".
 import {
   allocateDialSegments, BARCODE_BARS, clamp, COLLECTIBLE_STAMPS, CY_MONOGRAM_PATHS, DOT_GLYPHS, EMBLEM_GRID,
   findProjectIdForTag, HELLO_ROLES, HELLO_SUBLABELS, LAYER_FILLS, LAYER_PROJECTS, PILL_STYLES,
-  PORTRAIT_GLYPHS, STAMP_ROTATIONS, STAMP_TONE_STYLES, VISA_PALETTE,
+  PORTRAIT_TONE_COLORS, resolvePortraitStyle, STAMP_ROTATIONS, STAMP_TONE_STYLES, VISA_PALETTE,
 } from "../../lib/visuals";
 
 export type VisitorStamp = { u: number; v: number; variant: number; angle: number };
@@ -305,7 +305,7 @@ function drawBackCover(ctx: C2D, tile: HTMLCanvasElement) {
 
 function renderS01Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, portraitMode: number, mrzVerified: boolean, out?: UvHitRegion[]) {
   drawPaperBase(ctx, grain, PAPER, "left");
-  const { identity } = data, pad = 72, mode = ((portraitMode % 3) + 3) % 3, upY = 166, pW = 456, pH = 548;
+  const { identity } = data, pad = 72, portrait = resolvePortraitStyle(portraitMode), upY = 166, pW = 456, pH = 548;
   drawBadge(ctx, "№ 01", "IDENTITY · 个人档案", pad, pad, INK, PAPER, "rgba(23,23,23,0.8)");
   ctx.fillStyle = CORAL; ctx.fillRect(pad + 16, upY + 16, pW, pH);
   ctx.fillStyle = "#F7F6F1"; ctx.fillRect(pad, upY, pW, pH);
@@ -321,17 +321,20 @@ function renderS01Left(ctx: C2D, data: ResumeData, grain: HTMLCanvasElement, por
       const sz = hashQ(y, x) > 0.7 ? 1.85 : 1.35; ctx.globalAlpha = 0.78; ctx.fillRect(x * sx, y * sy, sz * sx, sz * sy);
     }
   }
-  const bm = PORTRAIT_GLYPHS[mode], gx = 60 - (bm[0].length * 3.1) / 2, gy = 52 - (bm.length * 3.1) / 2;
-  ctx.globalAlpha = 1; ctx.fillStyle = "#F7F6F1";
-  bm.forEach((row, r) => Array.from(row).forEach((ch, c) => { if (ch === "1") ctx.fillRect((gx + c * 3.1) * sx, (gy + r * 3.1) * sy, 3.2 * sx, 3.2 * sy); }));
+  ctx.globalAlpha = 1;
+  portrait.pixels.forEach((p) => {
+    ctx.fillStyle = PORTRAIT_TONE_COLORS[p.tone];
+    ctx.fillRect(p.x * sx, p.y * sy, (p.size + 0.1) * sx, (p.size + 0.1) * sy);
+  });
   ctx.save(); ctx.scale(sx, sy);
-  ctx.fill(new Path2D("M77 118 L78.6 121.4 L82 123 L78.6 124.6 L77 128 L75.4 124.6 L72 123 L75.4 121.4 Z"));
-  circ(ctx, 85, 123, 1.15, "#F7F6F1"); circ(ctx, 69, 123, 1.15, "#F7F6F1");
   ctx.strokeStyle = COBALT; ctx.lineWidth = 2.2; ctx.lineCap = "square";
   ctx.stroke(new Path2D("M8 17 V8 H17 M103 8 H112 V17 M8 127 V136 H17 M103 136 H112 V127"));
   ctx.restore();
-  rBox(ctx, pW - 76, pH - 42, 58, 26, 13, "rgba(247,246,241,0.86)");
-  txt(ctx, `${mode + 1}/3`, pW - 47, pH - 28, `600 15px ${FM}`, COBALT, "center", "middle");
+  const badgeText = `${portrait.style.label} · ${portrait.index + 1}/${portrait.total}`;
+  ctx.font = `600 14px ${FM}`;
+  const badgeW = Math.ceil(ctx.measureText(badgeText).width) + 28;
+  rBox(ctx, (pW - badgeW) / 2, pH - 36, badgeW, 24, 12, "rgba(247,246,241,0.88)");
+  txt(ctx, badgeText, pW / 2, pH - 24, `600 14px ${FM}`, COBALT, "center", "middle");
   ctx.restore();
 
   const kX = pad + pW + 56, kW = W - pad - kX;
